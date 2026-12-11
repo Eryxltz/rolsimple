@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mesa de Rol Online</title>
+<style>
+:root{--wood:#1b1410;--panel:#261c15;--panel2:#33261c;--brass:#d2a24c;--ink:#efe4d0;--mute:#a99a82;--red:#b8442f;--felt:#2d3f35;--line:#4a3a2c}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--wood);color:var(--ink);font:15px/1.4 Georgia,'Palatino Linotype',serif}
+button,input,select,textarea{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-width:0}
+button{cursor:pointer;background:var(--brass);color:#1b1410;border-color:var(--brass);font-weight:bold}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+button.x{background:var(--red);border-color:var(--red);color:#fff;padding:4px 8px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
+[hidden]{display:none!important}
+#lobby{max-width:460px;margin:0 auto;padding:8vh 20px}
+#lobby h1{font-size:2.2rem;margin:0 0 6px;color:var(--brass);letter-spacing:.5px}
+#lobby p{color:var(--mute);margin:0 0 22px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px;display:grid;gap:10px}
+.box h2{margin:0;font-size:1.1rem}
+#app{display:flex;flex-direction:column;height:100dvh}
+header{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header b{color:var(--brass)}
+main{flex:1;display:flex;min-height:0}
+#boardwrap{flex:1;overflow:auto;background:#0f0b08;padding:14px}
+#board{position:relative;margin:0 auto;border:3px solid var(--brass);box-shadow:0 0 0 6px #120d0a;touch-action:pan-x pan-y}
+.grid{position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(to right,rgba(255,255,255,.18) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,255,255,.18) 1px,transparent 1px)}
+.tok{position:absolute;border-radius:50%;background:var(--c);border:3px solid #fff8;display:flex;align-items:center;justify-content:center;cursor:default;touch-action:none;user-select:none;transition:left .12s,top .12s;box-shadow:0 3px 6px #0008}
+.tok.can{cursor:grab;border-color:#fff}
+.tok.pc{border-radius:12px}
+.tok b{color:#fff;text-shadow:0 1px 2px #000;font-size:.95em;pointer-events:none}
+.tok i{position:absolute;left:8%;right:8%;bottom:-7px;height:6px;background:#000a;border-radius:3px;overflow:hidden;pointer-events:none}
+.tok u{display:block;height:100%;background:#6fbf5a}
+.tok span{position:absolute;top:100%;margin-top:6px;font-size:11px;background:#000b;padding:0 5px;border-radius:4px;white-space:nowrap;pointer-events:none}
+.tok.sel{outline:3px solid var(--brass);outline-offset:2px}
+.tok.hid{opacity:.45}
+.tok.dead{filter:grayscale(1)}
+#side{width:350px;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#tabs{display:flex;border-bottom:1px solid var(--line)}
+#tabs button{flex:1;border-radius:0;background:transparent;color:var(--mute);border:0;border-bottom:3px solid transparent;padding:10px 4px}
+#tabs button.on{color:var(--brass);border-bottom-color:var(--brass)}
+#panel{flex:1;overflow:auto;padding:12px;display:grid;gap:10px;align-content:start}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.row label{display:grid;gap:2px;font-size:.8rem;color:var(--mute);flex:1;min-width:60px}
+.dice{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.dice button{padding:12px 0;font-size:1.05rem}
+.res{min-height:3rem;padding:10px;border:1px dashed var(--brass);border-radius:8px;font-size:1.1rem;text-align:center}
+.log div{padding:5px 0;border-bottom:1px solid var(--line);font-size:.9rem}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{display:grid;grid-template-columns:38px 1fr 30px 32px;gap:4px;align-items:center}
+.stat input{padding:4px}
+.stat button{padding:2px 0}
+.item{display:grid;grid-template-columns:1fr auto auto auto;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
+.item button{padding:2px 9px}
+.en{display:grid;grid-template-columns:1fr 46px 46px 46px auto auto;gap:4px;align-items:center}
+.en input{padding:4px}
+small{color:var(--mute)}
+#toast{position:fixed;top:56px;left:50%;transform:translateX(-50%);background:var(--brass);color:#1b1410;font-weight:bold;padding:10px 16px;border-radius:8px;z-index:9;max-width:90vw;text-align:center}
+#turns{display:flex;gap:6px;align-items:center;overflow-x:auto;padding:6px 12px;background:var(--panel2);border-bottom:1px solid var(--line)}
+#turns button{padding:3px 10px;flex:none}
+.chip{white-space:nowrap;padding:3px 9px;border:1px solid var(--line);border-radius:14px;font-size:.85rem;flex:none}
+.chip i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.chip.cur{background:var(--brass);color:#1b1410;font-weight:bold}
+.chip.cur small{color:#1b1410}
+.tok.turn{box-shadow:0 0 0 4px var(--brass),0 0 18px 6px #d2a24caa}
+#tabs button{font-size:.82rem}
+@media(max-width:820px){main{flex-direction:column}#side{width:auto;height:48%;border-left:0;border-top:1px solid var(--line)}}
+@media(prefers-reduced-motion:reduce){.tok{transition:none}}
+input,select,textarea{font-size:16px}
+@media(min-width:821px){input,select,textarea{font-size:15px}}
+button{min-height:36px}
+#tabs{overflow-x:auto;scrollbar-width:none}
+#tabs button{flex:none;padding:10px 14px}
+#panel{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+header{font-size:.88rem;padding-top:max(8px,env(safe-area-inset-top))}
+#hud{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#zoom{display:flex;gap:4px}#zoom button{padding:2px 12px;min-height:30px}
+.bar{display:inline-block;vertical-align:middle;min-width:60px;height:8px;background:#000a;border-radius:4px;overflow:hidden}
+.bar u{display:block;height:100%}
+.stats{grid-template-columns:1fr;gap:6px}
+.stat{grid-template-columns:1fr 30px 36px 46px 36px;gap:6px}
+.stat button{padding:4px 0;min-height:32px}
+.cs{display:grid;grid-template-columns:1fr 42px 30px 42px;gap:6px;align-items:center}
+.reqs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.reqs label{display:grid;gap:2px;font-size:.8rem;color:var(--mute)}
+#lobby{padding-bottom:40px}
+.tok.elite{border-color:#e8c15a;box-shadow:0 0 0 3px #e8c15a88,0 3px 6px #0008}
+.tok.boss{border-color:#e5604a;box-shadow:0 0 0 4px #e5604a88,0 0 16px #e5604a}
+.tok.turn{box-shadow:0 0 0 4px var(--brass),0 0 18px 6px #d2a24caa}
+.rs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.rs label{display:grid;gap:2px;font-size:.8rem;color:var(--mute)}
+details summary{cursor:pointer;color:var(--mute);font-size:.85rem;padding:4px 0}
+.tok em{position:absolute;top:-12px;right:-6px;font-size:14px;font-style:normal;pointer-events:none;white-space:nowrap}
+.tok.frozen{filter:saturate(.35) brightness(1.25)}
+</style>
+</head>
+<body>
+<div id="lobby">
+  <h1>Mesa de Rol Online</h1>
+  <p>Tablero compartido para D&amp;D y otros juegos de rol. Sin servidor: el DM crea la sala y los jugadores entran con el código.</p>
+  <div class="box">
+    <h2>Soy el DM</h2>
+    <button onclick="startHost()">Crear mesa</button>
+  </div>
+  <div class="box">
+    <h2>Soy jugador</h2>
+    <label>Mi personaje<select id="csel" onchange="charId=this.value"></select></label>
+    <div class="row"><button class="ghost" onclick="newChar()">Crear personaje</button><button class="ghost" onclick="delChar()">Borrar</button></div>
+    <input id="pcode" placeholder="Código de la sala" maxlength="6" style="text-transform:uppercase">
+    <button onclick="joinGame()">Unirme con este personaje</button>
+  </div>
+  <div class="box" id="creator" hidden></div>
+  <small id="lobbymsg"></small>
+</div>
+
+<div id="app" hidden>
+  <header><span id="room"></span><span id="hud"></span><span id="status"></span><span id="zoom"></span></header>
+  <div id="turns"></div>
+  <main>
+    <section id="boardwrap"><div id="board"></div></section>
+    <aside id="side"><nav id="tabs"></nav><div id="panel"></div></aside>
+  </main>
+</div>
+<div id="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const PRE='mesa-rol-';
+let peer,conns=[],isDM=false,hostConn=null,S=null,tab='dice',sel=null,drag=null,myKey='',myName='',code='',mySheet=null,sendT;
+const STATS=['FUE','DES','CON','INT','SAB','CAR','FUN','FE','MOT'];
+const SN={FUE:'Fuerza',DES:'Destreza',CON:'Constitución',INT:'Inteligencia',SAB:'Sabiduría',CAR:'Carisma',FUN:'Funestre',FE:'Fe',MOT:'Motricidad'};
+const DT={'':'Ninguno',FIS:'Físico',FUN:'Funestre',FE:'Fe',MOT:'Motricidad'};
+const xpNeed=l=>Math.round(100*Math.pow(1.4,l-1)/5)*5;
+const defSheet=()=>({lvl:1,xp:0,pts:0,gold:0,hp:20,maxhp:20,mp:15,maxmp:15,spd:26,st:Object.fromEntries(STATS.map(k=>[k,8])),notes:'',inv:[],skills:[]});
+function derive(s,heal){
+  const h=s.maxhp,m=s.maxmp;
+  s.maxhp=8+s.st.CON+4*s.lvl;s.maxmp=5+2*s.lvl+Math.floor((s.st.INT+s.st.SAB)/2);s.spd=10+2*s.st.DES;
+  if(heal){s.hp+=Math.max(0,s.maxhp-h);s.mp+=Math.max(0,s.maxmp-m)}
+  s.hp=Math.min(s.hp,s.maxhp);s.mp=Math.min(s.mp,s.maxmp);
+}
+const norm=x=>{const d=defSheet();return Object.assign(d,x,{st:Object.assign(d.st,x.st||{})})};
+const newState=()=>({map:{cols:24,rows:16,size:48,bg:'#2d3f35',img:'',grid:true},tokens:[],players:{},log:[],lib:[],hits:[],combat:{on:false,round:1,cur:null}});
+const mod=v=>Math.floor((v-10)/2), sg=n=>(n>=0?'+':'')+n;
+const tok=id=>S.tokens.find(t=>t.id===id);
+
+
+function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,3500)}
+function lobbyMsg(t){$('#lobbymsg').textContent=t}
+
+/* ---------- RED ---------- */
+function startHost(){
+  isDM=true;myName='DM';
+  code=Math.random().toString(36).slice(2,7).toUpperCase();
+  S=newState();
+  try{const sv=localStorage.getItem('rol_state');if(sv&&confirm('¿Continuar la sesión anterior?'))S=Object.assign(newState(),JSON.parse(sv))}catch(e){}
+  peer=new Peer(PRE+code);
+  peer.on('open',()=>{enterApp();setStatus('Sala abierta')});
+  peer.on('error',e=>{if(e.type==='unavailable-id')startHost();else lobbyMsg('Error de red: '+e.type)});
+  peer.on('connection',c=>{
+    conns.push(c);
+    c.on('data',m=>onHost(c,m));
+    c.on('close',()=>{conns=conns.filter(x=>x!==c);bcast()});
+  });
+}
+function joinGame(){
+  const c=chars.find(x=>x.id===$('#csel').value);code=$('#pcode').value.trim().toUpperCase();
+  if(!c)return lobbyMsg('Crea un personaje para poder entrar.');
+  if(!code)return lobbyMsg('Escribe el código de la sala.');
+  charId=c.id;myName=c.name;mySheet=norm(c.sheet);
+  lobbyMsg('Conectando…');
+  peer=new Peer();
+  peer.on('error',e=>lobbyMsg('No se pudo conectar ('+e.type+'). Revisa el código.'));
+  peer.on('open',()=>{
+    const cn=peer.connect(PRE+code,{reliable:true});
+    cn.on('open',()=>{hostConn=cn;cn.send({t:'hello',name:myName,sheet:mySheet})});
+    cn.on('data',onClient);
+    cn.on('close',()=>setStatus('Desconectado del DM'));
+  });
+}
+function send(m){if(hostConn&&hostConn.open)hostConn.send(m)}
+
+/* ---------- ANFITRIÓN ---------- */
+function pub(){
+  const on=k=>conns.some(c=>c.key===k&&c.open);
+  return{map:S.map,log:S.log,combat:S.combat,tokens:S.tokens.filter(t=>!t.hidden).map(({xp,gold,rewarded,res,bu,sth,...t})=>t),
+    players:Object.fromEntries(Object.entries(S.players).map(([k,p])=>[k,{name:p.name,on:on(k)}]))};
+}
+function bcast(){
+  const m={t:'state',s:pub()};
+  conns.forEach(c=>c.open&&c.send(m));
+  try{localStorage.setItem('rol_state',JSON.stringify(S))}catch(e){}
+  refresh();
+}
+function addLog(t){S.log.push(t);if(S.log.length>60)S.log.shift()}
+function free(sz){
+  for(let y=0;y<=S.map.rows-sz;y++)for(let x=S.map.cols-sz;x>=0;x--)
+    if(!S.tokens.some(t=>t.x===x&&t.y===y))return{x,y};
+  return{x:0,y:0};
+}
+function syncTok(k){
+  const t=tok('pc_'+k),p=S.players[k];if(!t||!p)return;
+  t.hp=p.sheet.hp;t.maxhp=p.sheet.maxhp;t.spd=p.sheet.spd;
+}
+function onHost(c,m){
+  if(m.t==='hello'){
+    const k=String(m.name).trim().toLowerCase().slice(0,20);if(!k)return;
+    c.key=k;
+    let p=S.players[k];
+    if(!p)p=S.players[k]={name:m.name,sheet:norm(m.sheet)};
+    if(!tok('pc_'+k)){
+      const f=free(1);
+      S.tokens.push({id:'pc_'+k,name:p.name,type:'pc',owner:k,x:f.x,y:f.y,size:1,hp:p.sheet.hp,maxhp:p.sheet.maxhp,color:'hsl('+Math.floor(Math.random()*360)+',55%,48%)'});
+    }
+    syncTok(k);
+    c.send({t:'you',key:k,sheet:p.sheet});
+    addLog('🟢 '+p.name+' se unió a la mesa');
+    bcast();
+  }
+  if(!c.key)return;
+  if(m.t==='sheet'){S.players[c.key].sheet=norm(m.sheet);syncTok(c.key);bcast()}
+  if(m.t==='move'){const t=tok(m.id);if(t&&t.owner===c.key)place(t,m.x,m.y)}
+  if(m.t==='roll'){
+    addLog(String(m.txt).slice(0,200));const h=m.hit;
+    if(h&&isFinite(h.n)&&h.n>=0&&(h.n>0||ST[h.st])){S.hits.push({id:'h'+Date.now()+(hitN++),who:S.players[c.key].name,src:String(h.src).slice(0,40),n:Math.floor(h.n),dt:DT[h.dt]!==undefined?h.dt:'',st:ST[h.st]?h.st:'',sn:Math.max(0,Math.min(200,+h.sn||0))});if(S.hits.length>10)S.hits.shift()}
+    bcast();
+  }
+}
+function place(t,x,y){
+  t.x=Math.max(0,Math.min(S.map.cols-t.size,x));t.y=Math.max(0,Math.min(S.map.rows-t.size,y));bcast();
+}
+
+/* ---------- CLIENTE ---------- */
+function onClient(m){
+  if(m.t==='you'){myKey=m.key;if(m.sheet){mySheet=norm(m.sheet);saveSheet(false);renderHud()}if(tab==='sheet'||tab==='inv')renderPanel()}
+  if(m.t==='sheet'){const n=norm(m.sheet);toast(n.lvl>mySheet.lvl?`¡Subiste a nivel ${n.lvl}! Tienes ${n.pts} puntos por repartir`:'Tu ficha se actualizó');mySheet=n;saveSheet(false);renderHud();if(['sheet','inv','skills'].includes(tab))renderPanel()}
+  if(m.t==='state'){const first=!S;S=m.s;if(first){enterApp();setStatus('Conectado')}refresh()}
+}
+
+/* ---------- INTERFAZ ---------- */
+function enterApp(){
+  $('#lobby').hidden=true;$('#app').hidden=false;
+  const link=location.href.split('#')[0]+'#'+code;
+  $('#room').innerHTML=isDM?`Sala <b>${code}</b> <button class="ghost" onclick="navigator.clipboard.writeText('${link}').then(()=>toast('Enlace copiado'))">Copiar enlace</button>`:`Sala <b>${code}</b> · ${esc(myName)}`;
+  const T=isDM?[['dice','Dados'],['enemy','Enemigos'],['pl','Jugadores'],['lib','Crear'],['map','Mapa']]:[['dice','Dados'],['sheet','Ficha'],['inv','Inventario'],['skills','Habilidades']];
+  $('#tabs').innerHTML=T.map(([k,l])=>`<button data-t="${k}" onclick="setTab('${k}')">${l}</button>`).join('');
+  setTab('dice');renderBoard();renderTurns();
+  $('#zoom').innerHTML='<button class="ghost" onclick="zoomBy(-8)" aria-label="Alejar">−</button><button class="ghost" onclick="zoomBy(8)" aria-label="Acercar">+</button>';renderHud();
+}
+function setStatus(t){$('#status').textContent=t}
+function setTab(t){tab=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));renderPanel()}
+function refresh(){
+  renderTurns();turnToast();
+  renderBoard();
+  if(tab==='dice')renderLog();
+  else if((tab==='pl'||tab==='enemy')&&!$('#panel').contains(document.activeElement))renderPanel();
+  if(isDM)setStatus(conns.filter(c=>c.open).length+' jugador(es) conectado(s)');
+}
+const canMove=t=>isDM||t.owner===myKey;
+
+function renderBoard(){
+  if(drag||!S)return;
+  const m=S.map,z=cell(),b=$('#board');
+  b.style.width=m.cols*z+'px';b.style.height=m.rows*z+'px';b.style.backgroundColor=m.bg;
+  b.style.backgroundImage=m.img?`url("${m.img.replace(/"/g,'%22')}")`:'none';b.style.backgroundSize='100% 100%';
+  b.innerHTML=(m.grid?`<div class="grid" style="background-size:${z}px ${z}px"></div>`:'')+S.tokens.map(t=>{
+    const w=t.size*z,dead=t.maxhp>0&&t.hp<=0,pct=Math.max(0,Math.min(100,t.hp/t.maxhp*100||0));
+    return `<div class="tok${t.id===sel?' sel':''}${t.hidden?' hid':''}${t.tier==='b'?' boss':t.tier==='e'?' elite':''}${t.fx&&t.fx.freeze?' frozen':''}${S.combat&&S.combat.on&&t.id===S.combat.cur?' turn':''}${dead?' dead':''}${t.type==='pc'?' pc':''}${canMove(t)?' can':''}" data-id="${t.id}" style="left:${t.x*z}px;top:${t.y*z}px;width:${w}px;height:${w}px;--c:${t.color}"><b>${dead?'☠':esc(t.name.trim().slice(0,2).toUpperCase())}</b>${fxIcons(t)}<i><u style="width:${pct}%"></u></i><span>${t.tier==='b'?'♛ ':t.tier==='e'?'★ ':''}${esc(t.name)}</span></div>`;
+  }).join('');
+}
+const bd=$('#board');
+bd.addEventListener('pointerdown',e=>{
+  const el=e.target.closest('.tok');if(!el)return;
+  const t=tok(el.dataset.id);sel=t.id;
+  document.querySelectorAll('.tok.sel').forEach(x=>x.classList.remove('sel'));el.classList.add('sel');
+  if(canMove(t)){drag={t,el,x:t.x,y:t.y};el.setPointerCapture(e.pointerId);e.preventDefault()}
+});
+bd.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const r=bd.getBoundingClientRect(),z=cell(),t=drag.t;
+  drag.x=Math.max(0,Math.min(S.map.cols-t.size,Math.round((e.clientX-r.left)/z-t.size/2)));
+  drag.y=Math.max(0,Math.min(S.map.rows-t.size,Math.round((e.clientY-r.top)/z-t.size/2)));
+  drag.el.style.left=drag.x*z+'px';drag.el.style.top=drag.y*z+'px';
+});
+const endDrag=()=>{
+  if(!drag)return;const d=drag;drag=null;
+  if(d.x===d.t.x&&d.y===d.t.y){renderBoard();return}
+  if(isDM)place(d.t,d.x,d.y);else{send({t:'move',id:d.t.id,x:d.x,y:d.y});renderBoard()}
+};
+bd.addEventListener('pointerup',endDrag);bd.addEventListener('pointercancel',endDrag);
+
+/* ---------- PANELES ---------- */
+function renderPanel(){
+  const p=$('#panel');
+  p.innerHTML=({dice:pDice,sheet:pSheet,inv:pInv,skills:pSkills,enemy:pEnemy,pl:pPl,lib:pLib,map:pMap}[tab])();
+  if(tab==='dice')renderLog();
+}
+function pDice(){
+  return `<div class="row"><label>Cantidad<input id="dc" type="number" min="1" max="20" value="1"></label><label>Modificador<input id="dm" type="number" value="0"></label><label>Tirada<select id="da"><option value="n">Normal</option><option value="v">Ventaja</option><option value="d">Desventaja</option></select></label></div>
+  <div class="dice">${[4,6,8,10,12,20,100].map(n=>`<button onclick="roll(${n})">d${n}</button>`).join('')}</div>
+  ${isDM?'<label><input type="checkbox" id="dp"> Tirada secreta (solo la ves tú)</label>':''}
+  <div class="log" id="log"></div>`;
+}
+function renderLog(){const l=$('#log');if(l)l.innerHTML=S.log.slice().reverse().map(x=>`<div>${esc(x)}</div>`).join('')||'<small>Aún no hay tiradas.</small>'}
+function roll(n,md,label){
+  const g=id=>$(id)?.value,c=label?1:Math.min(20,Math.max(1,+g('#dc')||1)),m=md??(+g('#dm')||0),a=label?(g('#da')||'n'):(g('#da')||'n');
+  const r=()=>1+Math.floor(Math.random()*n);
+  let rs=Array.from({length:c},r),nat,tot,txt;
+  if(n===20&&c===1&&a!=='n'){const b=r();nat=a==='v'?Math.max(rs[0],b):Math.min(rs[0],b);tot=nat+m;txt=`d20 ${a==='v'?'ventaja':'desventaja'} [${rs[0]}, ${b}] → ${nat}`}
+  else{tot=rs.reduce((x,y)=>x+y,0)+m;nat=rs[0];txt=`${c}d${n} [${rs.join(', ')}]`}
+  if(m)txt+=' '+sg(m);
+  txt+=' = '+tot;
+  if(n===20&&c===1)txt+=nat===20?' ¡CRÍTICO!':nat===1?' ¡PIFIA!':'';
+  txt=myName+(label?' ('+label+')':'')+': '+txt;
+  post(txt);
+}
+function statRoll(k){roll(20,mod(mySheet.st[k]),k)}
+
+/* Ficha del jugador */
+function saveSheet(push=true){
+  const c=chars.find(x=>x.id===charId);if(c){c.sheet=mySheet;saveChars()}
+  if(push){clearTimeout(sendT);sendT=setTimeout(()=>send({t:'sheet',sheet:mySheet}),350)}
+}
+function sh(el){
+  const k=el.dataset.k,s=mySheet;let v=el.type==='number'?Math.max(0,+el.value||0):el.value;
+  if(k==='hp')v=Math.min(v,s.maxhp);if(k==='mp')v=Math.min(v,s.maxmp);
+  s[k]=v;saveSheet();renderHud();
+}
+function spend(k){if(mySheet.pts<=0||mySheet.st[k]>=30)return;mySheet.st[k]++;mySheet.pts--;derive(mySheet,true);saveSheet();renderHud();renderPanel()}
+function pSheet(){
+  const s=mySheet;
+  return `<div class="card" style="display:grid;gap:6px"><div><b>${esc(myName)}</b> <small>nivel ${s.lvl} · ${s.gold} oro · Vel. ${s.spd}</small></div>${bar('PV',s.hp,s.maxhp,'#6fbf5a')}${bar('Maná',s.mp,s.maxmp,'#4f8fd6')}${bar('Experiencia',s.xp,xpNeed(s.lvl),'#d2a24c')}</div>
+  <div class="row"><label>PV actuales<input type="number" data-k="hp" value="${s.hp}" oninput="sh(this)"></label><label>Maná actual<input type="number" data-k="mp" value="${s.mp}" oninput="sh(this)"></label></div>
+  ${s.pts?`<div class="card"><b>${s.pts} punto(s) por repartir</b><br><small>Pulsa + en la estadística que quieras subir.</small></div>`:''}
+  <div class="stats">${STATS.map(k=>`<div class="stat"><span>${SN[k]}${'FUN FE MOT'.includes(k)?' <small>(mágica)</small>':''}</span><b>${s.st[k]}</b><b>${sg(mod(s.st[k]))}</b><button onclick="statRoll('${k}')" title="Tirar d20">d20</button>${s.pts>0?`<button onclick="spend('${k}')" aria-label="Subir ${SN[k]}">+</button>`:'<span></span>'}</div>`).join('')}</div>
+  <label style="display:grid;gap:4px"><small>Notas, trasfondo, rasgos</small><textarea rows="5" data-k="notes" oninput="sh(this)">${esc(s.notes)}</textarea></label>`;
+}
+/* Inventario */
+function pInv(){
+  return `<div class="row"><label style="flex:3">Objeto propio<input id="in" placeholder="Cuerda de seda"></label><label>Cant.<input id="iq" type="number" value="1" min="1"></label><button onclick="addItem()">Añadir</button></div>
+  ${mySheet.inv.map((i,x)=>gear(i,'i',x)).join('')||'<small>Mochila vacía. El DM puede entregarte objetos y armas.</small>'}`;
+}
+function addItem(){
+  const n=$('#in').value.trim();if(!n)return;
+  const q=Math.max(1,+$('#iq').value||1),f=mySheet.inv.find(i=>i.n.toLowerCase()===n.toLowerCase());
+  f?f.q+=q:mySheet.inv.push({n,q});saveSheet();renderPanel();
+}
+function qty(s,x,d){
+  const L=s==='i'?mySheet.inv:mySheet.skills,e=L[x];
+  if(s==='i'){e.q+=d;if(e.q<=0)L.splice(x,1)}else L.splice(x,1);
+  saveSheet();renderPanel();
+}
+
+/* Panel del DM */
+function pEnemy(){
+  const es=S.tokens.filter(t=>t.type==='enemy'),dead=es.filter(t=>t.maxhp>0&&t.hp<=0&&!t.rewarded),liv=es.filter(t=>!(t.maxhp>0&&t.hp<=0));
+  const n=(t,k,l)=>`<label>${l}<input type="number" value="${t[k]||0}" onchange="setTok('${t.id}','${k}',+this.value)"></label>`;
+  const tierSel=(ch,v,id)=>`<label>Tipo<select ${id?`id="${id}"`:''} ${ch?`onchange="${ch}"`:''}>${TIERS.map(([k,l])=>`<option value="${k}" ${(v||'n')===k?'selected':''}>${l}</option>`).join('')}</select></label>`;
+  const dopts=Object.entries(DT).map(([v,l])=>`<option value="${v}">${l}</option>`).join('');
+  return `${S.hits.length?`<div class="card" style="display:grid;gap:8px"><b>Golpes de los jugadores</b>${S.hits.map(h=>`<div><small>${esc(h.who)} · ${esc(h.src)}</small><br><b>${h.n}</b> ${h.dt?DT[h.dt]:'sin tipo'}${h.st?' · '+ST[h.st].i+' '+ST[h.st].n+' +'+h.sn:''}<div class="row" style="margin-top:4px;flex-wrap:nowrap"><select id="ht_${h.id}" style="flex:2">${liv.map(t=>{const m=RM[(t.res||{})[h.dt]]??1;return `<option value="${t.id}">${esc(t.name)}${m!==1?' ×'+m:''}</option>`}).join('')}</select><button onclick="hitApply('${h.id}')">Aplicar</button><button class="ghost" onclick="hitDrop('${h.id}')">Ignorar</button></div></div>`).join('')}</div>`:''}
+  <div class="card" style="display:grid;gap:8px"><b>Nuevo enemigo</b>
+  <div class="row"><label style="flex:3">Nombre<input id="en" value="Goblin"></label>${tierSel('',null,'et')}</div>
+  <small>Élite: PV, XP y oro ×2. Jefe: PV ×4, XP y oro ×5, tamaño mínimo grande. Luego puedes editarlos.</small>
+  <div class="row"><label>PV<input id="eh" type="number" value="7"></label><label>Vel.<input id="ev" type="number" value="30"></label><label>XP que da<input id="ex" type="number" value="20"></label><label>Oro que da<input id="eg" type="number" value="5"></label></div>
+  <small>Resistencias y vulnerabilidades por tipo de daño</small>
+  <div class="rs">${DK.map(d=>resSel('er_'+d,d,'','')).join('')}</div>
+  <div class="row"><label>Color<input id="ec" type="color" value="#b8442f" style="height:34px;padding:2px"></label><label>Tamaño<select id="es"><option value="1">Mediano</option><option value="2">Grande</option><option value="3">Enorme</option></select></label><label>Cantidad<input id="eq" type="number" value="1" min="1" max="12"></label></div>
+  <label><input type="checkbox" id="ehid"> Colocar oculto</label>
+  <button onclick="addEnemy()">Añadir al tablero</button></div>
+  ${liv.length?`<div class="card" style="display:grid;gap:8px"><b>Aplicar daño manual</b><div class="row"><label style="flex:2">Enemigo<select id="mt">${liv.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></label><label>Daño<input id="mn" type="number" value="0"></label><label>Tipo<select id="mty">${dopts}</select></label></div><button onclick="manualHit()">Aplicar</button></div>`:''}
+  ${fxCard()}
+  ${dead.length?`<button onclick="rewardAll()">Repartir recompensa de ${dead.length} derrotado(s)</button>`:''}
+  ${es.map(t=>`<div class="card" style="display:grid;gap:6px"><div class="row" style="align-items:center;flex-wrap:nowrap"><input style="flex:1" value="${esc(t.name)}" onchange="setTok('${t.id}','name',this.value)"><button class="ghost" onclick="setTok('${t.id}','hidden',${!t.hidden});renderPanel()" title="Mostrar/ocultar">${t.hidden?'🙈':'👁'}</button><button class="x" onclick="delTok('${t.id}')">✕</button></div>
+  <div class="row">${n(t,'hp','PV')}${n(t,'maxhp','Máx.')}${n(t,'spd','Vel.')}${n(t,'xp','XP')}${n(t,'gold','Oro')}${tierSel(`setTok('${t.id}','tier',this.value)`,t.tier)}</div>
+  <details><summary>Resistencias${resTxt(t)?': '+esc(resTxt(t)):''}</summary><div class="rs">${DK.map(d=>resSel('',d,(t.res||{})[d]||'',`setRes('${t.id}','${d}',this.value)`)).join('')}</div></details>
+  ${stDetails(t)}
+  ${t.maxhp>0&&t.hp<=0?(t.rewarded?'<small>Recompensa entregada</small>':`<button onclick="reward('${t.id}')">Repartir recompensa</button>`):''}</div>`).join('')||'<small>Sin enemigos. Arrastra las fichas para moverlas.</small>'}
+  ${es.length?'<button class="x" onclick="clearEnemies()">Quitar todos</button>':''}`;
+}
+function addEnemy(){
+  const T=$('#et').value,k={n:[1,1],e:[2,2],b:[4,5]}[T],n=$('#en').value.trim()||'Enemigo',hp=Math.round((+$('#eh').value||1)*k[0]),q=Math.min(12,+$('#eq').value||1),sz=Math.max(+$('#es').value,T==='b'?2:1);
+  const res={};DK.forEach(d=>{const v=$('#er_'+d).value;if(v)res[d]=v});
+  for(let i=0;i<q;i++){
+    const f=free(sz);
+    S.tokens.push({id:'e'+Date.now()+i,name:q>1?n+' '+(i+1):n,type:'enemy',tier:T,res:{...res},x:f.x,y:f.y,size:sz,hp,maxhp:hp,spd:+$('#ev').value||0,xp:Math.round((+$('#ex').value||0)*k[1]),gold:Math.round((+$('#eg').value||0)*k[1]),color:$('#ec').value,hidden:$('#ehid').checked});
+  }
+  bcast();renderPanel();
+}
+function setTok(id,k,v){const t=tok(id);if(t){t[k]=v;bcast();if(k==='hp'||k==='maxhp')renderPanel()}}
+function clearEnemies(){if(confirm('¿Quitar todos los enemigos?')){S.tokens=S.tokens.filter(t=>t.type!=='enemy');bcast();renderPanel()}}
+function delTok(id){S.tokens=S.tokens.filter(t=>t.id!==id);bcast();renderPanel()}
+function pPl(){
+  const ps=Object.entries(S.players);
+  return `<div class="card" style="display:grid;gap:8px"><b>Dar XP y oro</b><div class="row"><label style="flex:2">Para<select id="gk">${ps.map(([k,p])=>`<option value="${k}">${esc(p.name)}</option>`).join('')}<option value="*">Todos</option></select></label><label>XP<input id="gx" type="number" value="0"></label><label>Oro<input id="gg" type="number" value="0"></label></div><button onclick="giveXp()">Entregar</button></div>`
+  +(ps.map(([k,p])=>{const s=norm(p.sheet),on=conns.some(c=>c.key===k&&c.open);
+    return `<div class="card"><b>${esc(p.name)}</b> ${on?'🟢':'⚪'} <small>nivel ${s.lvl} · XP ${s.xp}/${xpNeed(s.lvl)} · ${s.gold} oro${s.pts?' · '+s.pts+' pts sin gastar':''}</small><br>PV ${s.hp}/${s.maxhp} · Maná ${s.mp}/${s.maxmp} · Vel. ${s.spd}<br><small>${STATS.map(x=>x+' '+s.st[x]).join(' · ')}</small><br><small>Objetos: ${s.inv.map(i=>esc(i.n)+' x'+i.q).join(', ')||'ninguno'}</small><br><small>Habilidades: ${s.skills.map(i=>esc(i.n)).join(', ')||'ninguna'}</small></div>`}).join('')||'<small>Aún no se ha unido nadie. Comparte el código o el enlace de la sala.</small>');
+}
+function pMap(){
+  const m=S.map,f=(k,l,t='number')=>`<label>${l}<input type="${t}" value="${esc(m[k])}" onchange="setMap('${k}',this)"></label>`;
+  return `<div class="row">${f('cols','Columnas')}${f('rows','Filas')}${f('size','Píxeles/casilla')}</div>
+  <div class="row"><label>Color de fondo<input type="color" value="${m.bg}" onchange="setMap('bg',this)" style="height:34px;padding:2px"></label><label style="flex:3">URL de imagen del mapa<input type="url" value="${esc(m.img)}" placeholder="https://…/mapa.jpg" onchange="setMap('img',this)"></label></div>
+  <label><input type="checkbox" ${m.grid?'checked':''} onchange="setMap('grid',this)"> Mostrar cuadrícula</label>
+  <small>La imagen se estira al tamaño del tablero (columnas × filas). Usa un enlace directo a la imagen.</small>
+  <button class="x" onclick="if(confirm('Se borrará todo el tablero y los jugadores guardados. ¿Seguro?')){S=newState();bcast();toast('Sesión reiniciada')}">Reiniciar sesión</button>`;
+}
+function setMap(k,el){
+  let v=el.type==='checkbox'?el.checked:el.type==='number'?Math.max(4,Math.min(80,+el.value||4)):el.value;
+  if(k==='size')v=Math.max(20,Math.min(120,+el.value||48));
+  S.map[k]=v;bcast();
+}
+
+/* ---------- TURNOS (por velocidad) ---------- */
+let lastCur=null,draft={kind:'weapon',mult:1},editId=null;
+const alive=t=>!(t.type==='enemy'&&t.maxhp>0&&t.hp<=0);
+const ord=a=>a.filter(alive).sort((x,y)=>(y.spd||0)-(x.spd||0)||x.name.localeCompare(y.name));
+function startCombat(){
+  const f=ord(S.tokens)[0];
+  S.combat={on:true,round:1,cur:f?f.id:null};addLog('⚔ Comienza el combate');
+  if(f&&turnStart(f))nextTurn();else bcast();
+}
+function endCombat(){S.combat={on:false,round:1,cur:null};addLog('Fin del combate');bcast()}
+function nextTurn(){
+  const o=ord(S.tokens);if(!o.length)return;
+  let i=o.findIndex(t=>t.id===S.combat.cur);
+  for(let g=0;g<o.length;g++){
+    i++;if(i>=o.length){i=0;S.combat.round++;decay()}
+    S.combat.cur=o[i].id;
+    if(!turnStart(o[i]))break;
+  }
+  bcast();
+}
+function renderTurns(){
+  if(!S)return;
+  const c=S.combat||{},o=ord(S.tokens);
+  $('#turns').innerHTML=(c.on?`<b>Ronda ${c.round}</b>`:'<small>Orden por velocidad</small>')
+   +o.map(t=>`<span class="chip${c.on&&t.id===c.cur?' cur':''}"><i style="background:${t.color}"></i>${esc(t.name)} <small>${t.spd||0}</small></span>`).join('')
+   +(isDM?(c.on?'<button onclick="nextTurn()">Siguiente ▶</button><button class="ghost" onclick="endCombat()">Terminar</button>':'<button onclick="startCombat()">⚔ Iniciar combate</button>'):'');
+}
+function turnToast(){
+  const c=S.combat&&S.combat.on?S.combat.cur:null;
+  if(c!==lastCur){lastCur=c;if(!isDM&&c&&c==='pc_'+myKey)toast('¡Es tu turno!')}
+}
+function post(txt,hit){
+  if(isDM&&$('#dp')?.checked){toast('🔒 '+txt);return}
+  toast(txt);
+  if(isDM){addLog(txt);bcast()}else send({t:'roll',txt,hit});
+}
+
+/* ---------- ARMAS, OBJETOS Y HABILIDADES (vista jugador) ---------- */
+function calc(e){const st=k=>mod((mySheet.st||{})[k]||8);return{a:e.atk?st(e.atk):null,f:(+e.bonus||0)+(e.dmg?Math.floor(st(e.dmg)*(+e.mult||1)):0)}}
+function fxText(e){
+  const c=calc(e);
+  return[e.ex,e.dt?'tipo '+DT[e.dt]:'',e.mp?'maná '+e.mp:'',e.stk?ST[e.stk].n+' +'+(e.stn||0):'',c.a!==null?'ataque '+sg(c.a)+' ('+e.atk+')':'',e.dice?'daño '+e.dice+(c.f?sg(c.f):'')+(e.dmg?' ('+e.dmg+(+e.mult!==1?' ×'+e.mult:'')+')':''):''].filter(Boolean).join(' · ');
+}
+function gear(e,s,x){
+  const k=e.kind==='weapon'?'arma':e.kind==='skill'?'habilidad':'',fx=fxText(e),rq=e.req&&Object.keys(e.req).length,bad=rq&&unmet(e).length;
+  return `<div class="card"><b>${esc(e.n)}</b>${s==='i'&&e.q>1?' <small>×'+e.q+'</small>':''}${k?' <small>'+k+'</small>':''}${e.desc?'<br><small>'+esc(e.desc)+'</small>':''}${fx?'<br><small>'+esc(fx)+'</small>':''}${rq?`<br><small style="color:${bad?'#e5604a':'var(--mute)'}">Requiere: ${esc(reqText(e))}</small>`:''}
+  <div class="row" style="margin-top:6px">${e.kind==='skill'?`<button onclick="useRoll('s',${x},'c')">Lanzar</button>`:`${e.atk?`<button onclick="useRoll('${s}',${x},'a')">Atacar</button>`:''}${(e.dice||e.stk)?`<button onclick="useRoll('${s}',${x},'d')">${e.kind==='item'?'Usar':'Daño'}</button>`:''}`}<button class="ghost" onclick="qty('${s}',${x},-1)">${s==='i'?'−':'Quitar'}</button>${s==='i'?`<button class="ghost" onclick="qty('i',${x},1)">+</button>`:''}</div></div>`;
+}
+function pSkills(){return `<div class="card">${bar('Maná',mySheet.mp,mySheet.maxmp,'#4f8fd6')}</div>`+(mySheet.skills.map((e,x)=>gear(e,'s',x)).join('')||'<small>El DM aún no te ha dado habilidades ni hechizos.</small>')}
+function useRoll(s,x,mode){
+  const e=(s==='i'?mySheet.inv:mySheet.skills)[x],c=calc(e),r=n=>1+Math.floor(Math.random()*n);
+  const u=unmet(e);
+  if(u.length)return toast('No cumples el requisito: '+u.map(([k,v])=>`${SN[k]} ${v} (tienes ${mySheet.st[k]})`).join(', '));
+  let hit=null;
+  const atk=()=>{const d=r(20);return `ataque d20 [${d}] ${sg(c.a)} = ${d+c.a}${d===20?' ¡CRÍTICO!':d===1?' ¡PIFIA!':''}`};
+  const dmg=()=>{
+    const m=/^(\d*)d(\d+)$/i.exec(String(e.dice));if(!m)return null;
+    const rs=Array.from({length:Math.min(+m[1]||1,30)},()=>r(+m[2])),t=Math.max(0,rs.reduce((a,b)=>a+b,0)+c.f);
+    if(e.kind!=='item')hit={n:t,dt:e.dt||'',src:e.n};
+    return `${e.dice} [${rs.join(', ')}]${c.f?' '+sg(c.f):''} = ${t}${e.dt?' de daño '+DT[e.dt]:''}`;
+  };
+  const parts=[];
+  if(mode==='c'){
+    if((e.mp||0)>mySheet.mp)return toast('Maná insuficiente: cuesta '+e.mp+' y tienes '+mySheet.mp);
+    mySheet.mp-=e.mp||0;saveSheet();renderHud();if(tab==='skills')renderPanel();
+    if(e.atk)parts.push(atk());
+    if(e.dice)parts.push(dmg()||'');
+  }else if(mode==='a')parts.push(atk());
+  else if(e.dice){const d=dmg();if(!d)return toast('Dados no válidos: '+e.dice);parts.push(d)}
+  if(mode!=='a'&&e.kind!=='item'&&e.stk&&e.stn>0){hit=hit||{n:0,dt:e.dt||'',src:e.n};hit.st=e.stk;hit.sn=+e.stn;parts.push('aplica '+ST[e.stk].n)}
+  post(`${myName} · ${e.n}${mode==='c'&&e.mp?' (−'+e.mp+' maná)':''}: ${parts.filter(Boolean).join(' · ')||'se activa'}`,hit);
+}
+
+/* ---------- BIBLIOTECA DEL DM ---------- */
+const statOpts=v=>'<option value="">—</option>'+STATS.map(k=>`<option ${v===k?'selected':''}>${k}</option>`).join('');
+const libFx=e=>[e.ex,e.dt?'tipo '+DT[e.dt]:'',e.mp?'maná '+e.mp:'',e.stk?'estado '+ST[e.stk].n+' +'+(e.stn||0):'',e.dice?e.dice+(e.bonus?sg(+e.bonus):''):'',e.atk?'ataque con '+e.atk:'',e.dmg?'daño con '+e.dmg+' ×'+(e.mult||1):'',Object.keys(e.req||{}).length?'requiere '+Object.entries(e.req).map(([k,v])=>k+' '+v).join(', '):''].filter(Boolean).join(' · ');
+function pLib(){
+  const d=draft,f=(id,l,v,t='text')=>`<label>${l}<input id="${id}" type="${t}" value="${esc(v??'')}"></label>`,ps=Object.entries(S.players);
+  return `<div class="card" style="display:grid;gap:8px"><b>${editId?'Editar':'Crear'} objeto, arma o habilidad</b>
+  <div class="row"><label>Tipo<select id="ck">${[['item','Objeto'],['weapon','Arma'],['skill','Habilidad / hechizo']].map(([v,l])=>`<option value="${v}" ${d.kind===v?'selected':''}>${l}</option>`).join('')}</select></label>${f('cn','Nombre',d.name)}</div>
+  <label>Descripción<textarea id="cd" rows="2">${esc(d.desc||'')}</textarea></label>
+  ${f('cx','Alcance o nota (texto libre)',d.ex)}
+  <div class="row"><label>Tipo de daño<select id="cdt">${Object.entries(DT).map(([v,l])=>`<option value="${v}" ${(d.dt||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>${f('cmp','Coste de maná',d.mp||0,'number')}</div>
+  <div class="row">${f('cdice','Dados (ej. 1d8)',d.dice)}${f('cb','Bono fijo',d.bonus||0,'number')}</div>
+  <div class="row"><label>Ataque escala con<select id="ca">${statOpts(d.atk)}</select></label><label>Daño escala con<select id="cdm">${statOpts(d.dmg)}</select></label><label>Multiplic.<select id="cm">${[0.5,1,1.5,2].map(v=>`<option ${+d.mult===v?'selected':''}>${v}</option>`).join('')}</select></label></div>
+  <div class="row"><label>Estado que aplica<select id="cst">${Object.entries(ST).reduce((h,[k,v])=>h+`<option value="${k}" ${d.stk===k?'selected':''}>${v.n}</option>`,'<option value="">Ninguno</option>')}</select></label>${f('csn','Acumulación por golpe',d.stn??20,'number')}</div>
+  <small>Requisitos: mínimo de cada estadística para poder usarla (0 = sin requisito).</small>
+  <div class="reqs">${STATS.map(k=>`<label>${SN[k]}<input id="cr_${k}" type="number" min="0" value="${(d.req||{})[k]||0}"></label>`).join('')}</div>
+  <div class="row"><button onclick="saveLib()">${editId?'Guardar cambios':'Guardar en biblioteca'}</button>${editId?'<button class="ghost" onclick="editLib(null)">Cancelar</button>':''}</div></div>
+  ${S.lib.map(e=>`<div class="card"><b>${esc(e.name)}</b> <small>${{item:'objeto',weapon:'arma',skill:'habilidad'}[e.kind]}</small>${e.desc?'<br><small>'+esc(e.desc)+'</small>':''}${libFx(e)?'<br><small>'+esc(libFx(e))+'</small>':''}
+  <div class="row" style="margin-top:6px"><select id="g_${e.id}" style="flex:2">${ps.map(([k,p])=>`<option value="${k}">${esc(p.name)}</option>`).join('')}<option value="*">Todos</option></select><button onclick="giveLib('${e.id}')">Dar</button><button class="ghost" onclick="editLib('${e.id}')">Editar</button><button class="x" onclick="delLib('${e.id}')">✕</button></div></div>`).join('')||'<small>Tu biblioteca está vacía.</small>'}`;
+}
+function saveLib(){
+  const v=id=>$('#'+id).value.trim(),n=v('cn'),dice=v('cdice').replace(/\s/g,'');
+  if(!n)return toast('Ponle un nombre');
+  if(dice&&!/^\d*d\d+$/i.test(dice))return toast('Dados no válidos. Usa por ejemplo 1d8 o 2d6');
+  const req={};STATS.forEach(k=>{const q=+v('cr_'+k)||0;if(q>0)req[k]=q});
+  const e={id:editId||'l'+Date.now(),kind:v('ck'),name:n,desc:v('cd'),ex:v('cx'),dt:v('cdt'),mp:Math.max(0,+v('cmp')||0),req,dice,stk:v('cst'),stn:Math.max(0,+v('csn')||0),bonus:+v('cb')||0,atk:v('ca'),dmg:v('cdm'),mult:+v('cm')||1};
+  const i=S.lib.findIndex(x=>x.id===e.id);i>=0?S.lib[i]=e:S.lib.push(e);
+  draft={kind:'weapon',mult:1};editId=null;bcast();renderPanel();toast('Guardado en la biblioteca');
+}
+function editLib(id){editId=id;draft=id?{...S.lib.find(e=>e.id===id)}:{kind:'weapon',mult:1};renderPanel()}
+function delLib(id){S.lib=S.lib.filter(e=>e.id!==id);bcast();renderPanel()}
+function giveLib(id){
+  const e=S.lib.find(x=>x.id===id),v=$('#g_'+id).value,ks=v==='*'?Object.keys(S.players):[v];
+  if(!ks.length||!ks[0])return toast('Aún no hay jugadores en la mesa');
+  ks.forEach(k=>{
+    const sh=S.players[k].sheet,g={...e,n:e.name};sh.inv=sh.inv||[];sh.skills=sh.skills||[];
+    if(e.kind==='skill'){const i=sh.skills.findIndex(x=>x.id===e.id);i>=0?sh.skills[i]=g:sh.skills.push(g)}
+    else{const i=sh.inv.findIndex(x=>x.id===e.id);i>=0?(Object.assign(sh.inv[i],g),sh.inv[i].q++):sh.inv.push({...g,q:1})}
+    const c=conns.find(c=>c.key===k&&c.open);if(c)c.send({t:'sheet',sheet:sh});
+  });
+  bcast();toast('Entregado: '+e.name);
+}
+
+/* ---------- NIVELES, RECOMPENSAS Y HUD ---------- */
+let vz=0;
+const cell=()=>vz||(innerWidth<820?Math.min(S.map.size,40):S.map.size);
+function zoomBy(d){vz=Math.max(20,Math.min(120,cell()+d));renderBoard()}
+const bar=(l,v,m,c)=>`<div><small>${l} ${v}/${m}</small><br><span class="bar" style="width:100%"><u style="width:${Math.max(0,Math.min(100,v/m*100||0))}%;background:${c}"></u></span></div>`;
+function renderHud(){
+  const h=$('#hud');if(!h||isDM||!mySheet)return;
+  const s=mySheet,n=xpNeed(s.lvl);
+  h.innerHTML=`<b>Nv ${s.lvl}</b> PV ${s.hp}/${s.maxhp} · PM ${s.mp}/${s.maxmp} · ${s.gold} oro <span class="bar" style="width:80px" title="XP ${s.xp}/${n}"><u style="width:${Math.min(100,s.xp/n*100)}%;background:var(--brass)"></u></span>${s.pts?`<b style="color:var(--brass)">${s.pts} pts</b>`:''}${fxIcons(S&&S.tokens.find(t=>t.id==='pc_'+myKey))}`;
+}
+function sheetOf(k){const p=S.players[k];return p.sheet=norm(p.sheet)}
+function grant(ks,xp,gold,why){
+  ks.forEach(k=>{
+    const s=sheetOf(k),l0=s.lvl;s.xp+=xp;s.gold+=gold;
+    while(s.xp>=xpNeed(s.lvl)){s.xp-=xpNeed(s.lvl);s.lvl++;s.pts+=3}
+    if(s.lvl>l0)derive(s,true);
+    syncTok(k);
+    addLog(`${S.players[k].name} gana ${xp} XP y ${gold} de oro${why?' por '+why:''}${s.lvl>l0?' · ¡sube a nivel '+s.lvl+'!':''}`);
+    const c=conns.find(c=>c.key===k&&c.open);if(c)c.send({t:'sheet',sheet:s});
+  });
+}
+function giveXp(){
+  const v=$('#gk').value,ks=v==='*'?Object.keys(S.players):[v];
+  if(!ks[0])return toast('Aún no hay jugadores');
+  grant(ks,+$('#gx').value||0,+$('#gg').value||0,'');bcast();toast('Entregado');
+}
+function reward(id,quiet){
+  const t=tok(id);if(!t||t.rewarded)return;
+  const ks=Object.keys(S.players).filter(k=>conns.some(c=>c.key===k&&c.open));
+  if(!ks.length)return toast('No hay jugadores conectados');
+  grant(ks,Math.floor((t.xp||0)/ks.length),Math.floor((t.gold||0)/ks.length),'derrotar a '+t.name);
+  t.rewarded=true;if(!quiet){bcast();renderPanel()}
+}
+function rewardAll(){S.tokens.filter(t=>t.type==='enemy'&&t.maxhp>0&&t.hp<=0&&!t.rewarded).forEach(t=>reward(t.id,true));bcast();renderPanel()}
+function unmet(e){return Object.entries(e.req||{}).filter(([k,v])=>(mySheet.st[k]||0)<v)}
+function reqText(e){return Object.entries(e.req||{}).map(([k,v])=>SN[k]+' '+v).join(', ')}
+
+/* ---------- PERSONAJES (menú de inicio) ---------- */
+let chars=[],charId=null,cdraft=null;
+try{chars=JSON.parse(localStorage.getItem('rol_chars'))||[]}catch(e){}
+const saveChars=()=>{try{localStorage.setItem('rol_chars',JSON.stringify(chars))}catch(e){}};
+function renderLobby(){
+  if(!chars.some(c=>c.id===charId))charId=chars[0]?chars[0].id:null;
+  $('#csel').innerHTML=chars.map(c=>`<option value="${c.id}" ${c.id===charId?'selected':''}>${esc(c.name)} · nivel ${c.sheet.lvl||1}</option>`).join('')||'<option value="">— sin personajes —</option>';
+  lobbyMsg(chars.length?'':'Crea un personaje para poder unirte a una mesa.');
+}
+function newChar(){cdraft={name:'',pts:20,st:Object.fromEntries(STATS.map(k=>[k,8]))};renderCreator()}
+function renderCreator(){
+  const d=cdraft,c=$('#creator');c.hidden=false;
+  c.innerHTML=`<h2>Nuevo personaje</h2><input id="cname" placeholder="Nombre del personaje" maxlength="20" value="${esc(d.name)}" oninput="cdraft.name=this.value">
+  <div class="card"><b>Puntos por repartir: ${d.pts}</b><br><small>No hay clases: tú decides cómo es tu personaje. Cada estadística empieza en 8 y llega a 16 como máximo. Funestre, Fe y Motricidad son los tipos de daño de la magia. Lo que no gastes ahora lo guardas para después, y ganarás más puntos al subir de nivel.</small></div>
+  ${STATS.map(k=>`<div class="cs"><span>${SN[k]}</span><button class="ghost" onclick="cs('${k}',-1)" aria-label="Bajar ${SN[k]}">−</button><b style="text-align:center">${d.st[k]}</b><button class="ghost" onclick="cs('${k}',1)" aria-label="Subir ${SN[k]}">+</button></div>`).join('')}
+  <div class="row"><button onclick="saveChar()">Guardar personaje</button><button class="ghost" onclick="$('#creator').hidden=true">Cancelar</button></div>`;
+}
+function cs(k,d){
+  const c=cdraft;
+  if(d>0&&(c.pts<=0||c.st[k]>=16))return;
+  if(d<0&&c.st[k]<=8)return;
+  c.st[k]+=d;c.pts-=d;renderCreator();
+}
+function saveChar(){
+  const n=cdraft.name.trim();
+  if(!n)return toast('Ponle nombre a tu personaje');
+  if(chars.some(c=>c.name.toLowerCase()===n.toLowerCase()))return toast('Ya tienes un personaje con ese nombre');
+  const sh=defSheet();sh.st={...cdraft.st};sh.pts=cdraft.pts;derive(sh);sh.hp=sh.maxhp;sh.mp=sh.maxmp;
+  const c={id:'c'+Date.now(),name:n,sheet:sh};chars.push(c);charId=c.id;saveChars();
+  $('#creator').hidden=true;renderLobby();toast('Personaje creado');
+}
+function delChar(){
+  const c=chars.find(x=>x.id===$('#csel').value);
+  if(!c||!confirm('¿Borrar a '+c.name+' para siempre?'))return;
+  chars=chars.filter(x=>x!==c);saveChars();charId=null;renderLobby();
+}
+if(location.hash.length>1)$('#pcode').value=location.hash.slice(1).toUpperCase();
+renderLobby();
+
+/* ---------- TIPOS DE ENEMIGO, RESISTENCIAS Y DAÑO ---------- */
+let hitN=1;
+const RS=[['','—'],['r','Resiste'],['v','Vulnerable'],['i','Inmune']],TIERS=[['n','Normal'],['e','Élite'],['b','Jefe']],DK=['FIS','FUN','FE','MOT'],RM={r:.5,v:2,i:0};
+const resTxt=t=>Object.entries(t.res||{}).map(([d,v])=>RS.find(x=>x[0]===v)[1].toLowerCase()+' '+DT[d]).join(', ');
+const resSel=(id,d,v,ch)=>`<label>${DT[d]}<select ${id?`id="${id}"`:''} ${ch?`onchange="${ch}"`:''}>${RS.map(([k,l])=>`<option value="${k}" ${v===k?'selected':''}>${l}</option>`).join('')}</select></label>`;
+function setRes(id,d,v){const t=tok(id);if(!t)return;t.res=t.res||{};v?t.res[d]=v:delete t.res[d];bcast()}
+function applyDmg(tid,n,dt,who){
+  const t=tok(tid);if(!t||!(n>0))return;
+  const m=RM[(t.res||{})[dt]]??1,d=Math.floor(n*m);hurt(t,d);
+  addLog(`${who} hiere a ${t.hidden?'algo en las sombras':t.name}: ${n}${m!==1?' → '+d+(m>1?' (vulnerable)':m===0?' (inmune)':' (resiste)'):''} de daño ${dt?DT[dt]:'sin tipo'}${t.hp<=0?' · ¡derrotado!':''}`);
+}
+function hitApply(id){
+  const h=S.hits.find(x=>x.id===id),el=$('#ht_'+id);if(!h||!el||!el.value)return toast('No hay enemigo al que aplicar');
+  applyDmg(el.value,h.n,h.dt,h.who+' ('+h.src+')');if(h.st)addBuildup(el.value,h.st,h.sn,h.who);S.hits=S.hits.filter(x=>x!==h);bcast();renderPanel();
+}
+function hitDrop(id){S.hits=S.hits.filter(x=>x.id!==id);bcast();renderPanel()}
+function manualHit(){const t=$('#mt').value;if(!t)return;applyDmg(t,+$('#mn').value||0,$('#mty').value,'DM');bcast();renderPanel()}
+
+/* ---------- ESTADOS CON ACUMULACIÓN ---------- */
+const ST={bleed:{n:'Sangrado',i:'🩸'},freeze:{n:'Congelado',i:'❄️'},poison:{n:'Veneno',i:'☠️'},burn:{n:'Quemadura',i:'🔥'}};
+const fxIcons=t=>t&&t.fx&&Object.keys(t.fx).length?`<em>${Object.keys(t.fx).map(k=>ST[k]?ST[k].i:'').join('')}</em>`:'';
+const nm=t=>t.hidden?'algo en las sombras':t.name;
+const thBase=t=>t.type==='pc'?80:{n:60,e:100,b:150}[t.tier||'n'];
+const thOf=(t,k)=>t.sth&&t.sth[k]!=null?t.sth[k]:thBase(t);
+const maxOf=t=>t.type==='pc'&&S.players[t.owner]?sheetOf(t.owner).maxhp:t.maxhp;
+function hurt(t,d){
+  if(t.type==='pc'&&S.players[t.owner]){
+    const sh=sheetOf(t.owner);sh.hp=Math.max(0,sh.hp-d);syncTok(t.owner);
+    const c=conns.find(c=>c.key===t.owner&&c.open);if(c)c.send({t:'sheet',sheet:sh});
+  }else t.hp=Math.max(0,t.hp-d);
+}
+function addBuildup(tid,k,n,who){
+  const t=tok(tid);if(!t||!ST[k]||!(n>0))return;
+  const th=thOf(t,k);
+  if(th<=0){addLog(`${nm(t)} es inmune a ${ST[k].n}`);return}
+  t.bu=t.bu||{};t.bu[k]=(t.bu[k]||0)+n;
+  if(t.bu[k]<th){toast(`${t.name}: ${ST[k].n} ${t.bu[k]}/${th}`);return}
+  t.bu[k]=0;t.sth=t.sth||{};t.sth[k]=Math.round(th*1.5);
+  trigger(t,k);
+}
+function trigger(t,k){
+  t.fx=t.fx||{};const mh=maxOf(t),pct=t.tier==='b'?.08:t.tier==='e'?.12:.15;
+  if(k==='bleed'){const d=Math.max(5,Math.round(mh*pct));hurt(t,d);addLog(`🩸 ¡${nm(t)} sufre Sangrado! −${d} PV`)}
+  else if(k==='freeze'){const n=t.tier==='b'?1:2;t.fx.freeze={t:n};addLog(`❄️ ¡${nm(t)} queda Congelado! Pierde ${n} turno(s)`)}
+  else if(k==='poison'){const d=Math.max(2,Math.round(mh*.06));t.fx.poison={t:3,d};addLog(`☠️ ¡${nm(t)} está Envenenado! −${d} PV por turno durante 3 turnos`)}
+  else{const d=Math.max(3,Math.round(mh*.1));t.fx.burn={t:2,d};addLog(`🔥 ¡${nm(t)} se quema! −${d} PV por turno durante 2 turnos`)}
+}
+function turnStart(t){
+  const f=t.fx||{};let skip=false;
+  ['poison','burn'].forEach(k=>{if(f[k]){hurt(t,f[k].d);addLog(`${ST[k].i} ${nm(t)} sufre ${ST[k].n}: −${f[k].d} PV`);if(--f[k].t<=0)delete f[k]}});
+  if(f.freeze){addLog(`❄️ ${nm(t)} está congelado y pierde el turno`);if(--f.freeze.t<=0){delete f.freeze;addLog(`${nm(t)} se descongela`)}skip=true}
+  if(!alive(t))skip=true;
+  return skip;
+}
+function decay(){S.tokens.forEach(t=>{for(const k in t.bu)t.bu[k]=Math.max(0,t.bu[k]-10)})}
+function setSth(id,k,v){const t=tok(id);if(!t)return;t.sth=t.sth||{};if(v==='')delete t.sth[k];else t.sth[k]=Math.max(0,+v||0);bcast()}
+const stDetails=t=>`<details><summary>Estados${Object.keys(t.fx||{}).length?': '+Object.keys(t.fx).map(k=>ST[k].i).join(' '):''}</summary><div class="rs">${Object.keys(ST).map(k=>`<label>${ST[k].n} (${Math.round((t.bu||{})[k]||0)}/${thOf(t,k)||'inmune'})<input type="number" min="0" placeholder="${thBase(t)}" value="${t.sth&&t.sth[k]!=null?t.sth[k]:''}" onchange="setSth('${t.id}','${k}',this.value)"></label>`).join('')}</div><small>Número = acumulación necesaria. En blanco = valor por defecto. 0 = inmune.</small></details>`;
+function fxCard(){
+  const act=S.tokens.filter(t=>Object.keys(t.fx||{}).length);
+  return `<div class="card" style="display:grid;gap:8px"><b>Aplicar estado</b><div class="row"><label style="flex:2">Objetivo<select id="sx_t">${S.tokens.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></label><label>Estado<select id="sx_k">${Object.entries(ST).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('')}</select></label><label>Acumul.<input id="sx_n" type="number" value="30"></label></div><button onclick="manualFx()">Acumular</button>${act.map(t=>`<div class="row" style="align-items:center;flex-wrap:nowrap"><small style="flex:1">${esc(t.name)}: ${Object.entries(t.fx).map(([k,v])=>ST[k].i+' '+ST[k].n+' ('+v.t+')').join(', ')}</small><button class="ghost" onclick="clearFx('${t.id}')">Quitar</button></div>`).join('')}</div>`;
+}
+function manualFx(){const t=$('#sx_t').value;if(!t)return;addBuildup(t,$('#sx_k').value,+$('#sx_n').value||0,'DM');bcast();renderPanel()}
+function clearFx(id){const t=tok(id);if(t){delete t.fx;bcast();renderPanel()}}
+</script>
+</body>
+</html>
