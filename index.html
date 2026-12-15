@@ -1352,7 +1352,7 @@ function loadScene(id,land){
   S.map=c.map;S.terrain=c.terrain||{};S.walls=c.walls||[];S.lights=c.lights||[];S.floor=c.floor||[];S.props=c.props||[];S.fog=c.fog;S.marks=c.marks;
   S.tokens=c.tokens.concat(keep);S.combat={on:false,round:1,cur:null};S.sceneId=id;
   keep.forEach(t=>{t.x=-99;t.y=-99});
-  keep.forEach(t=>{const f=land?near({x:land.x,y:land.y,size:1},t.size):freeTL(t.size,t);t.x=f.x;t.y=f.y});
+  keep.forEach(t=>{const f=land?(S.tokens.some(q=>q!==t&&q.x===land.x&&q.y===land.y)?near({x:land.x,y:land.y,size:1},t.size):{x:land.x,y:land.y}):freeTL(t.size,t);t.x=f.x;t.y=f.y});
   addLog('🗺 Escena: '+sc.name);bcast();renderPanel();
 }
 function newScene(){
