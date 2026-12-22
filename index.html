@@ -180,6 +180,11 @@ details summary{cursor:pointer;color:var(--mute);font-size:.85rem;padding:4px 0}
   #modal{align-items:flex-end}
 }
 @media(min-width:821px){#modal{align-items:center}#modal .box{border-radius:16px}}
+.catgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.catcard{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:12px 6px;min-height:92px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);text-align:center;font-weight:normal}
+.catcard span{font-size:1.9rem;line-height:1}
+.catcard b{font-size:.92rem}
+.catcard small{color:var(--mute)}
 </style>
 </head>
 <body>
@@ -189,6 +194,13 @@ details summary{cursor:pointer;color:var(--mute);font-size:.85rem;padding:4px 0}
   <div class="box">
     <h2>Soy el DM</h2>
     <button onclick="startHost()">Crear mesa</button>
+  </div>
+  <div class="box">
+    <h2>Preparar tableros (sin sala)</h2>
+    <small>Arma escenas, enemigos, objetos, tiendas y todo lo del DM sin abrir una sala. Se guarda en este dispositivo y funciona sin conexión; cuando quieras jugar, abres la sala con lo preparado.</small>
+    <button onclick="newBoard()">Nuevo tablero</button>
+    <div id="projlist"></div>
+    <label>Importar un tablero<input type="file" accept=".json,application/json" onchange="impBoardFile(this)"></label>
   </div>
   <div class="box">
     <h2>Soy jugador</h2>
@@ -238,7 +250,7 @@ function derive(s,heal){
   s.hp=Math.min(s.hp,s.maxhp);s.mp=Math.min(s.mp,s.maxmp);
 }
 const norm=x=>{const d=defSheet();Object.assign(d,x,{st:Object.assign(d.st,x.st||{})});if(!Array.isArray(x.eqs))d.eqs=(d.skills||[]).slice(0,4).map(k=>k.id);return d};
-const newState=()=>({map:{cols:24,rows:16,size:48,bg:'#2d3f35',img:'',grid:true},tokens:[],players:{},log:[],lib:[],hits:[],rules:{miss:9,auto:false,pt:2},tpls:[],shops:[],shopOpen:null,marks:[],fog:{on:false,rev:[],r:0},assets:{},stats:{dmg:{},kills:{},xp:{},gold:{}},chron:[],terrain:{},floor:[],stash:{gold:0,items:[]},report:null,cstats:null,walls:[],lights:[],achs:[],bestiary:{},factions:[],kicked:{},paused:false,check:null,props:[],recipes:[],tables:[],notes:'',music:{url:'',on:false,vol:.5,list:[]},scenes:[],sceneId:null,combat:{on:false,round:1,cur:null}});
+const newState=()=>({map:{cols:24,rows:16,size:48,bg:'#2d3f35',img:'',grid:true},tokens:[],players:{},log:[],lib:[],hits:[],rules:{miss:9,auto:false,pt:2},tpls:[],shops:[],shopOpen:null,marks:[],fog:{on:false,rev:[],r:0},assets:{},stats:{dmg:{},kills:{},xp:{},gold:{}},chron:[],terrain:{},floor:[],stash:{gold:0,items:[]},report:null,cstats:null,walls:[],lights:[],achs:[],bestiary:{},factions:[],kicked:{},paused:false,check:null,props:[],recipes:[],tables:[],notes:'',music:{url:'',on:false,vol:.5,list:[]},scenes:[],sceneId:null,start:null,combat:{on:false,round:1,cur:null}});
 const mod=v=>Math.floor((v-10)/2), sg=n=>(n>=0?'+':'')+n;
 const tok=id=>S.tokens.find(t=>t.id===id);
 
@@ -262,7 +274,7 @@ function openHost(n){
       try{peer.destroy()}catch(_){}
       if(n<20){lobbyMsg('Esperando a que se libere la sala '+code+'…');setTimeout(()=>openHost(n+1),3000)}
       else{code=Math.random().toString(36).slice(2,7).toUpperCase();try{localStorage.setItem('rol_code',code)}catch(_){}openHost(0)}
-    }else lobbyMsg('Error de red: '+e.type);
+    }else{lobbyMsg('Error de red: '+e.type);toast('No se pudo abrir la sala: '+e.type)}
   });
   peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}});
   peer.on('connection',c=>{
@@ -323,7 +335,7 @@ function onHost(c,m){
     let p=S.players[k];
     if(!p)p=S.players[k]={name:m.name,sheet:norm(m.sheet)};
     if(!tok('pc_'+k)){
-      const f=free(1);
+      const f=spawn(1);
       S.tokens.push({id:'pc_'+k,name:p.name,type:'pc',owner:k,x:f.x,y:f.y,size:1,hp:p.sheet.hp,maxhp:p.sheet.maxhp,color:'hsl('+Math.floor(Math.random()*360)+',55%,48%)'});
     }
     syncTok(k);
@@ -509,7 +521,7 @@ function refresh(){
   renderBoard();
   if(tab==='dice')renderLog();
   else if(['pl','enemy','npc','sum','shop','craft','tal','bes','trade'].includes(tab)&&!$('#panel').contains(document.activeElement))renderPanel();
-  if(isDM)setStatus(conns.filter(c=>c.open).length+' jugador(es) conectado(s)');
+  if(isDM)setStatus(prep?'Preparando: '+projName+' (sin sala)':conns.filter(c=>c.open).length+' jugador(es) conectado(s)');
 }
 const canMove=t=>isDM||t.owner===myKey;
 
@@ -555,7 +567,7 @@ bd.addEventListener('pointerup',endDrag);bd.addEventListener('pointercancel',end
 /* ---------- PANELES ---------- */
 function renderPanel(){
   const p=$('#panel');
-  p.innerHTML=({dice:pDice,sheet:pSheet,inv:pInv,skills:pSkills,sum:pSum,shop:pShop,shopdm:pShopDm,craft:pCraft,tal:pTal,bes:pBes,trade:pTrade,notes:pNotes,rules:pRules,enemy:pEnemy,pl:pPl,npc:pNpc,lib:pLib,map:pMap}[tab])();
+  p.innerHTML=({dice:pDice,sheet:pSheet,inv:pInv,skills:pSkills,sum:pSum,shop:pShop,shopdm:pShopDm,craft:pCraft,tal:pTal,bes:pBes,trade:pTrade,notes:pNotes,rules:pRules,enemy:pEnemy,pl:()=>prepNote('Aquí podrás darles XP, oro, curaciones y más cuando abras la sala y entren jugadores.')+pPl(),npc:pNpc,lib:pLib,map:pMap}[tab])();
   if(tab==='dice')renderLog();
 }
 function pDice(){
@@ -817,62 +829,53 @@ function useRoll(s,x,mode,aim){
 /* ---------- BIBLIOTECA DEL DM ---------- */
 const statOpts=v=>'<option value="">—</option>'+STATS.map(k=>`<option ${v===k?'selected':''}>${k}</option>`).join('');
 const libFx=e=>[wtFx(e),rngFx(e),sumFx(e),upFx(e),supFx(e),armFx(e),e.ex,e.dt?'tipo '+DT[e.dt]:'',e.mp?'maná '+e.mp:'',e.stk?'estado '+ST[e.stk].n+' +'+(e.stn||0):'',e.dice?e.dice+(e.bonus?sg(+e.bonus):''):'',e.atk?'ataque con '+e.atk:'',e.dmg?'daño con '+e.dmg+' ×'+(e.mult||1):'',Object.keys(e.req||{}).length?'requiere '+Object.entries(e.req).map(([k,v])=>k+' '+v).join(', '):''].filter(Boolean).join(' · ');
-function pLib(){
-  const d=draft,f=(id,l,v,t='text')=>`<label>${l}<input id="${id}" type="${t}" value="${esc(v??'')}"></label>`,ps=Object.entries(S.players);
-  return `<div class="card" style="display:grid;gap:8px"><b>${editId?'Editar':'Crear'} objeto, arma o habilidad</b>
-  <div class="row"><label>Tipo<select id="ck">${[['item','Objeto'],['weapon','Arma'],['armor','Armadura'],['skill','Habilidad / hechizo'],['summon','Invocación'],['material','Material de mejora'],['talent','Talento'],['curse','Maldición'],['pet','Mascota o montura']].map(([v,l])=>`<option value="${v}" ${d.kind===v?'selected':''}>${l}</option>`).join('')}</select></label>${f('cn','Nombre',d.name)}${f('cw','Peso (objetos)',d.wt??1,'number')}</div>
-  <label>Descripción<textarea id="cd" rows="2">${esc(d.desc||'')}</textarea></label>
-  ${f('cx','Alcance o nota (texto libre)',d.ex)}
-  <div class="row"><label>Tipo de daño<select id="cdt">${Object.entries(DT).map(([v,l])=>`<option value="${v}" ${(d.dt||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>${f('cmp','Coste de maná',d.mp||0,'number')}</div>
-  <div class="row">${f('cdice','Dados (ej. 1d8)',d.dice)}${f('cb','Bono fijo',d.bonus||0,'number')}</div>
-  <div class="row"><label>Ataque escala con<select id="ca">${statOpts(d.atk)}</select></label><label>Daño escala con<select id="cdm">${statOpts(d.dmg)}</select></label><label>Multiplic.<select id="cm">${[0.5,1,1.5,2].map(v=>`<option ${+d.mult===v?'selected':''}>${v}</option>`).join('')}</select></label></div>
-  <div class="row"><label>Estado que aplica<select id="cst">${Object.entries(ST).reduce((h,[k,v])=>h+`<option value="${k}" ${d.stk===k?'selected':''}>${v.n}</option>`,'<option value="">Ninguno</option>')}</select></label>${f('csn','Acumulación por golpe',d.stn??20,'number')}</div>
-  <small>Alcance y área: alcance en casillas (en blanco: cuerpo a cuerpo 1 para armas, 6 para hechizos). Un hechizo con área afecta a todos los enemigos dentro de la forma.</small>
-  <div class="row">${f('crg','Alcance (casillas)',d.rng??'','number')}<label>Área<select id="car">${[['','Sin área'],['circle','Círculo'],['cone','Cono'],['line','Línea']].map(([v,l])=>`<option value="${v}" ${((d.area||{}).shape||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>${f('cars','Tamaño del área',(d.area||{}).size||3,'number')}</div>
-  <small>Apoyo (solo habilidades): cura, escudo o bendición sobre un aliado. Usa los dados, el bono y "daño con" como cantidad.</small>
-  <div class="row"><label>Tipo de apoyo<select id="csup">${[['','Ninguno'],['heal','Curación'],['shield','Escudo'],['buff','Bendición'],['purify','Purificación (quita maldiciones y estados)']].map(([v,l])=>`<option value="${v}" ${(d.sup||'')===v?'selected':''}>${l}</option>`).join('')}</select></label><label>Bendición da<select id="cbk">${Object.entries(BK).map(([k,l])=>`<option value="${k}" ${d.bk===k?'selected':''}>${l}</option>`).join('')}</select></label></div>
-  <div class="row">${f('cbv','Valor de la bendición',d.bv??10,'number')}${f('cbt','Turnos',d.bt||3,'number')}</div>
-  <small>Manos y munición (solo armas)</small>
-  <div class="row"><label>Manos<select id="chn"><option value="1" ${(+d.hands||1)===1?'selected':''}>Una mano</option><option value="2" ${(+d.hands||1)===2?'selected':''}>Dos manos</option></select></label><label>Munición que gasta<select id="cam"><option value="">No gasta</option>${S.lib.filter(x=>['item','material'].includes(x.kind)).map(m=>`<option value="${m.id}" ${d.ammo===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label></div>
-  <small>Mejora de arma (solo si el tipo es Arma): material que se gasta para subirla hasta +8</small>
-  <div class="row"><label style="flex:2">Material de mejora<select id="cum"><option value="">Ninguno (no se puede mejorar)</option>${S.lib.filter(x=>x.kind==='material').map(m=>`<option value="${m.id}" ${d.um===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>${f('cuc','Costo base',d.uc||1,'number')}</div>
-  <div class="row">${f('cud','Daño por nivel',d.ud??1,'number')}${f('cua','Ataque por nivel',d.ua??0,'number')}</div>
-  <small>Cada mejora cuesta costo base × (nivel actual + 1). Con base 1 cuesta 1, 2, 3… hasta +8. Crea primero el material con el tipo "Material de mejora".</small>
-  <small>Armadura y Talento: pieza, defensa y hasta 2 pasivas personalizadas (las pasivas también valen para los talentos)</small>
-  <div class="row"><label>Pieza<select id="csl">${SLOTS.map(([k,l])=>`<option value="${k}" ${d.slot===k?'selected':''}>${l}</option>`).join('')}</select></label>${f('cdef','Defensa',d.def||0,'number')}</div>
-  <label><input type="checkbox" id="ccur" ${d.cursed?'checked':''}> Maldito: no se puede quitar hasta purificarlo</label>
-  ${[0,1].map(i=>{const p=(d.pas||[])[i]||{};return `<div class="card" style="display:grid;gap:6px"><div class="row"><label style="flex:2">Pasiva ${i+1}<select id="cp${i}_k"><option value="">Ninguna</option>${Object.entries(PS).map(([k,l])=>`<option value="${k}" ${p.k===k?'selected':''}>${l}</option>`).join('')}</select></label>${f('cp'+i+'_v','Valor',p.v||0,'number')}</div><div class="row"><label>Objetivo (estadística o tipo de daño)<select id="cp${i}_x">${PX.map(x=>`<option value="${x}" ${(p.x||'')===x?'selected':''}>${x?(SN[x]||DT[x]):'Todos / no aplica'}</option>`).join('')}</select></label>${f('cp'+i+'_n','Nombre de la pasiva',p.n)}</div></div>`}).join('')}
-  <small>Invocación (solo si el tipo es Invocación): el coste de maná y los requisitos son para invocarla</small>
-  <div class="row">${f('csh','PV',d.shp||20,'number')}${f('csv','Velocidad',d.sspd||25,'number')}<label>Tamaño<select id="css">${[1,2,3].map(v=>`<option value="${v}" ${(d.ssz||1)===v?'selected':''}>${['','Mediano','Grande','Enorme'][v]}</option>`).join('')}</select></label><label>Color<input id="csc" type="color" value="${d.scol||'#6a5acd'}" style="height:34px;padding:2px"></label></div>
-  <label>Imagen de la invocación<input type="file" accept="image/*" onchange="libImg(this)"></label>${d.simg?'<small>Imagen cargada</small>':''}
-  ${f('cms','Velocidad extra al montarla (solo mascotas; 0 = no se monta)',d.mspd||0,'number')}
-  <small>Estadísticas propias de la invocación y resistencias</small>
-  <div class="reqs">${STATS.map(k=>`<label>${SN[k]}<input id="ss_${k}" type="number" min="0" value="${(d.sst||{})[k]??10}"></label>`).join('')}</div>
-  <div class="rs">${DK.map(x=>resSel('csr_'+x,x,(d.sres||{})[x]||'','')).join('')}</div>
-  ${[0,1,2].map(i=>{const a=(d.abs||[])[i]||{};return `<details ${i===0?'open':''}><summary>Habilidad ${i+1}${a.n?': '+esc(a.n):''}</summary><div style="display:grid;gap:6px">${f('ab'+i+'_n','Nombre',a.n)}<div class="row">${f('ab'+i+'_d','Dados (1d6)',a.dice)}${f('ab'+i+'_b','Bono',a.bonus||0,'number')}${f('ab'+i+'_m','Maná',a.mp||0,'number')}${f('ab'+i+'_r','Alcance',a.rng??1,'number')}</div><div class="row"><label>Tipo de daño<select id="ab${i}_t">${Object.entries(DT).map(([v,l])=>`<option value="${v}" ${(a.dt||'')===v?'selected':''}>${l}</option>`).join('')}</select></label><label>Ataque con<select id="ab${i}_a">${statOpts(a.atk)}</select></label><label>Daño con<select id="ab${i}_g">${statOpts(a.dmg)}</select></label></div><div class="row"><label>Estado<select id="ab${i}_s">${Object.entries(ST).reduce((h,[k,v])=>h+`<option value="${k}" ${a.stk===k?'selected':''}>${v.n}</option>`,'<option value="">Ninguno</option>')}</select></label>${f('ab'+i+'_u','Acumulación',a.stn??20,'number')}<label>Mult.<select id="ab${i}_x">${[0.5,1,1.5,2].map(v=>`<option ${+(a.mult||1)===v?'selected':''}>${v}</option>`).join('')}</select></label></div></div></details>`}).join('')}
-  <small>Requisitos: mínimo de cada estadística para poder usarla (0 = sin requisito).</small>
-  <div class="reqs">${STATS.map(k=>`<label>${SN[k]}<input id="cr_${k}" type="number" min="0" value="${(d.req||{})[k]||0}"></label>`).join('')}</div>
-  <div class="row"><button onclick="saveLib()">${editId?'Guardar cambios':'Guardar en biblioteca'}</button>${editId?'<button class="ghost" onclick="editLib(null)">Cancelar</button>':''}</div></div>
-  ${S.lib.map(e=>`<div class="card"><b>${esc(e.name)}</b> <small>${{item:'objeto',weapon:'arma',armor:'armadura',skill:'habilidad',summon:'invocación',material:'material',talent:'talento',curse:'maldición',pet:'mascota'}[e.kind]}</small>${e.desc?'<br><small>'+esc(e.desc)+'</small>':''}${libFx(e)?'<br><small>'+esc(libFx(e))+'</small>':''}
-  <div class="row" style="margin-top:6px"><select id="g_${e.id}" style="flex:2">${ps.map(([k,p])=>`<option value="${k}">${esc(p.name)}</option>`).join('')}<option value="*">Todos</option></select><button onclick="giveLib('${e.id}')">Dar</button><button class="ghost" onclick="editLib('${e.id}')">Editar</button><button class="x" onclick="delLib('${e.id}')">✕</button></div></div>`).join('')||'<small>Tu biblioteca está vacía.</small>'}`;
-}
+function pLib(){return libCat?libCatView(libCat):libHub()}
 function saveLib(){
-  const v=id=>$('#'+id).value.trim(),n=v('cn'),dice=v('cdice').replace(/\s/g,'');
-  if(!n)return toast('Ponle un nombre');
-  if(dice&&!/^\d*d\d+$/i.test(dice))return toast('Dados no válidos. Usa por ejemplo 1d8 o 2d6');
-  const req={};STATS.forEach(k=>{const q=+v('cr_'+k)||0;if(q>0)req[k]=q});
-  const sst={};STATS.forEach(k=>sst[k]=Math.max(0,+v('ss_'+k)||0));
-  const sres={};DK.forEach(x=>{const r=v('csr_'+x);if(r)sres[x]=r});
-  const abs=[0,1,2].map(i=>{const n=v('ab'+i+'_n');if(!n)return null;return{n,dice:v('ab'+i+'_d').replace(/\s/g,''),bonus:+v('ab'+i+'_b')||0,mp:Math.max(0,+v('ab'+i+'_m')||0),rng:Math.max(0,+v('ab'+i+'_r')||0),dt:v('ab'+i+'_t'),atk:v('ab'+i+'_a'),dmg:v('ab'+i+'_g'),mult:+v('ab'+i+'_x')||1,stk:v('ab'+i+'_s'),stn:Math.max(0,+v('ab'+i+'_u')||0)}}).filter(Boolean);
-  if(['item','weapon','armor','material'].includes(v('ck'))&&v('cw')==='')return toast('Elige el peso del objeto');
-  if(abs.some(a=>a.dice&&!/^\d*d\d+$/i.test(a.dice)))return toast('Dados de una habilidad de la invocación no válidos');
-  const e={id:editId||'l'+Date.now()+Math.floor(Math.random()*1000),kind:v('ck'),name:n,desc:v('cd'),ex:v('cx'),dt:v('cdt'),mp:Math.max(0,+v('cmp')||0),req,shp:Math.max(1,+v('csh')||1),sspd:+v('csv')||0,ssz:+v('css')||1,scol:v('csc'),sst,sres,abs,hands:+v('chn')||1,ammo:v('cam'),ammoN:(S.lib.find(x=>x.id===v('cam'))||{}).name||'',mspd:Math.max(0,+v('cms')||0),wt:Math.max(0,+v('cw')||0),rng:v('crg')===''?undefined:Math.max(0,+v('crg')),area:v('car')?{shape:v('car'),size:Math.max(1,+v('cars')||3)}:null,simg:draft.simg||'',sup:v('csup'),bk:v('cbk'),bv:+v('cbv')||0,bt:Math.max(1,+v('cbt')||3),um:v('cum'),umn:(S.lib.find(x=>x.id===v('cum'))||{}).name||'',uc:Math.max(1,+v('cuc')||1),ud:+v('cud')||0,ua:+v('cua')||0,cursed:$('#ccur').checked,slot:v('csl'),def:Math.max(0,+v('cdef')||0),pas:[0,1].map(i=>{const k=v('cp'+i+'_k');return k?{k,v:+v('cp'+i+'_v')||0,x:v('cp'+i+'_x'),n:v('cp'+i+'_n')}:null}).filter(Boolean),dice,stk:v('cst'),stn:Math.max(0,+v('csn')||0),bonus:+v('cb')||0,atk:v('ca'),dmg:v('cdm'),mult:+v('cm')||1};
+  const cat=libCat;if(!cat)return;
+  const old=editId?(S.lib.find(x=>x.id===editId)||{}):{};
+  const has=id=>!!$('#'+id),v=id=>{const el=$('#'+id);return el?String(el.value).trim():''};
+  const n=v('cn');if(!n)return toast('Ponle un nombre');
+  if(['item','weapon','armor','material'].includes(cat)&&v('cw')==='')return toast('Elige el peso del objeto');
+  const e={...old,id:editId||'l'+Date.now()+Math.floor(Math.random()*1000),kind:cat,name:n};
+  if(has('cd'))e.desc=v('cd');
+  if(has('cx'))e.ex=v('cx');
+  if(has('cw'))e.wt=Math.max(0,+v('cw')||0);
+  if(has('cdice')){
+    const dd=v('cdice').replace(/\s/g,'');
+    if(dd&&!/^\d*d\d+$/i.test(dd))return toast('Dados no válidos. Usa por ejemplo 1d8 o 2d6');
+    e.dice=dd;e.bonus=+v('cb')||0;
+  }
+  if(has('cdt'))e.dt=v('cdt');
+  if(has('cmp'))e.mp=Math.max(0,+v('cmp')||0);
+  if(has('ca')){e.atk=v('ca');e.dmg=v('cdm');e.mult=+v('cm')||1}
+  if(has('crg'))e.rng=v('crg')===''?undefined:Math.max(0,+v('crg'));
+  if(has('car'))e.area=v('car')?{shape:v('car'),size:Math.max(1,+v('cars')||3)}:null;
+  if(has('cst')){e.stk=v('cst');e.stn=Math.max(0,+v('csn')||0)}
+  if(has('csup')){e.sup=v('csup');e.bk=v('cbk');e.bv=+v('cbv')||0;e.bt=Math.max(1,+v('cbt')||3)}
+  if(has('chn')){e.hands=+v('chn')||1;e.ammo=v('cam');e.ammoN=(S.lib.find(x=>x.id===e.ammo)||{}).name||''}
+  if(has('cum')){e.um=v('cum');e.umn=(S.lib.find(x=>x.id===e.um)||{}).name||'';e.uc=Math.max(1,+v('cuc')||1);e.ud=+v('cud')||0;e.ua=+v('cua')||0}
+  if(has('csl')){e.slot=v('csl');e.def=Math.max(0,+v('cdef')||0);const cc=$('#ccur');e.cursed=!!(cc&&cc.checked)}
+  if(has('cp0_k'))e.pas=[0,1].map(i=>{const k=v('cp'+i+'_k');return k?{k,v:+v('cp'+i+'_v')||0,x:v('cp'+i+'_x'),n:v('cp'+i+'_n')}:null}).filter(Boolean);
+  if(has('cr_FUE')){const req={};STATS.forEach(k=>{const q=+v('cr_'+k)||0;if(q>0)req[k]=q});e.req=req}
+  if(has('csh')){
+    const sst={};STATS.forEach(k=>sst[k]=Math.max(0,+v('ss_'+k)||0));
+    const sres={};DK.forEach(x=>{const r=v('csr_'+x);if(r)sres[x]=r});
+    const abs=[0,1,2].map(i=>{const nn=v('ab'+i+'_n');if(!nn)return null;return{n:nn,dice:v('ab'+i+'_d').replace(/\s/g,''),bonus:+v('ab'+i+'_b')||0,mp:Math.max(0,+v('ab'+i+'_m')||0),rng:Math.max(0,+v('ab'+i+'_r')||0),dt:v('ab'+i+'_t'),atk:v('ab'+i+'_a'),dmg:v('ab'+i+'_g'),mult:+v('ab'+i+'_x')||1,stk:v('ab'+i+'_s'),stn:Math.max(0,+v('ab'+i+'_u')||0)}}).filter(Boolean);
+    if(abs.some(a=>a.dice&&!/^\d*d\d+$/i.test(a.dice)))return toast('Dados de una habilidad no válidos');
+    Object.assign(e,{shp:Math.max(1,+v('csh')||1),sspd:+v('csv')||0,ssz:+v('css')||1,scol:v('csc'),sst,sres,abs,simg:draft.simg||old.simg||''});
+    if(has('cms'))e.mspd=Math.max(0,+v('cms')||0);
+  }
   const i=S.lib.findIndex(x=>x.id===e.id);i>=0?S.lib[i]=e:S.lib.push(e);
   if(e.kind==='material')S.lib.forEach(w=>{if(w.um===e.id)w.umn=e.name});
   if(editId)propagate(e);
-  draft={kind:'weapon',mult:1};editId=null;bcast();renderPanel();toast('Guardado en la biblioteca');
+  draft=LDEF(cat);editId=null;bcast();renderPanel();toast(old.id?'Cambios guardados':'Creado: '+e.name);
 }
-function editLib(id){editId=id;draft=id?{...S.lib.find(e=>e.id===id)}:{kind:'weapon',mult:1};renderPanel()}
+function editLib(id){
+  if(!id){editId=null;draft=LDEF(libCat);renderPanel();return}
+  const e=S.lib.find(x=>x.id===id);if(!e)return;
+  if(LC[e.kind])libCat=e.kind;
+  editId=id;draft={...e};renderPanel();
+}
 function delLib(id){S.lib=S.lib.filter(e=>e.id!==id);bcast();renderPanel()}
 function giveLib(id){
   const e=S.lib.find(x=>x.id===id),v=$('#g_'+id).value,ks=v==='*'?Object.keys(S.players):[v];
@@ -1295,6 +1298,7 @@ function toolDown(e){
   if(tool==='light'){addLight(p);return}
   if(tool==='erase'){eraseAt(p);return}
   if(tool==='route'){routeAdd(p);return}
+  if(tool==='start'){S.start={x:Math.max(0,Math.min(S.map.cols-1,Math.floor(p.x))),y:Math.max(0,Math.min(S.map.rows-1,Math.floor(p.y)))};bcast();toast('Punto de inicio colocado');return}
   tdrag={t:tool,a:raw?p:snap(p),pts:[p]};tdrag.b=tdrag.a;tdrag.ox=S.map.ox||0;tdrag.oy=S.map.oy||0;
   bd.setPointerCapture(e.pointerId);e.preventDefault();if(tool==='paint')paintCell(p);prevMark=tdrag;renderBoard();
 }
@@ -1403,7 +1407,7 @@ function freeTL(sz,self){
 }
 function snapScene(sc){
   sc.map=clone(S.map);sc.fog=clone(S.fog);sc.marks=clone(S.marks);sc.terrain=clone(S.terrain||{});sc.walls=clone(S.walls||[]);sc.lights=clone(S.lights||[]);sc.floor=clone(S.floor||[]);sc.props=clone(S.props||[]);
-  sc.tokens=clone(S.tokens.filter(t=>!['pc','summon','ally'].includes(t.type)));
+  sc.tokens=clone(S.tokens.filter(t=>!['pc','summon','ally'].includes(t.type)));sc.start=S.start?clone(S.start):null;
 }
 function saveScene(){
   const n=($('#scn').value||'').trim()||'Escena '+(S.scenes.length+1),sc={id:'sc'+Date.now()+Math.floor(Math.random()*1000),name:n};
@@ -1418,14 +1422,14 @@ function usePortal(p,t){
 function loadScene(id,land){
   const sc=S.scenes.find(x=>x.id===id);if(!sc)return;
   const keep=S.tokens.filter(t=>['pc','summon','ally'].includes(t.type)),c=clone(sc);
-  S.map=c.map;S.terrain=c.terrain||{};S.walls=c.walls||[];S.lights=c.lights||[];S.floor=c.floor||[];S.props=c.props||[];S.fog=c.fog;S.marks=c.marks;
+  S.map=c.map;S.terrain=c.terrain||{};S.walls=c.walls||[];S.lights=c.lights||[];S.floor=c.floor||[];S.props=c.props||[];S.start=c.start||null;S.fog=c.fog;S.marks=c.marks;
   S.tokens=c.tokens.concat(keep);S.combat={on:false,round:1,cur:null};S.sceneId=id;
   keep.forEach(t=>{t.x=-99;t.y=-99});
-  keep.forEach(t=>{const f=land?(S.tokens.some(q=>q!==t&&q.x===land.x&&q.y===land.y)?near({x:land.x,y:land.y,size:1},t.size):{x:land.x,y:land.y}):freeTL(t.size,t);t.x=f.x;t.y=f.y});
+  keep.forEach(t=>{const f=land?(S.tokens.some(q=>q!==t&&q.x===land.x&&q.y===land.y)?near({x:land.x,y:land.y,size:1},t.size):{x:land.x,y:land.y}):(S.start?spawn(t.size):freeTL(t.size,t));t.x=f.x;t.y=f.y});
   addLog('🗺 Escena: '+sc.name);bcast();renderPanel();
 }
 function newScene(){
-  S.tokens=S.tokens.filter(t=>['pc','summon','ally'].includes(t.type));S.marks=[];S.terrain={};S.walls=[];S.lights=[];S.floor=[];S.props=[];S.sceneId=null;
+  S.tokens=S.tokens.filter(t=>['pc','summon','ally'].includes(t.type));S.marks=[];S.terrain={};S.walls=[];S.lights=[];S.floor=[];S.props=[];S.sceneId=null;S.start=null;
   S.fog={on:false,rev:[],r:0};S.combat={on:false,round:1,cur:null};
   S.tokens.forEach(t=>{t.x=-99;t.y=-99});S.tokens.forEach(t=>{const f=freeTL(t.size,t);t.x=f.x;t.y=f.y});
   bcast();renderPanel();
@@ -1437,7 +1441,9 @@ function dl(name,obj){const a=document.createElement('a');a.href=URL.createObjec
 function readJson(el,cb){const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{cb(JSON.parse(r.result))}catch(e){toast('Archivo no válido')}el.value=''};r.readAsText(f)}
 function exportUi(){
   let bk=[];try{bk=JSON.parse(localStorage.getItem('rol_backups')||'[]')}catch(e){}
+  setTimeout(fillProjLive,0);
   return `<div class="card" style="display:grid;gap:8px"><b>Guardar y cargar</b><div class="row"><button onclick="expSession()">Exportar sesión</button><button class="ghost" onclick="expLib()">Exportar biblioteca</button></div><label>Importar archivo<input type="file" accept=".json,application/json" onchange="impFile(this)"></label><small>La sesión incluye mapa, fichas, escenas, tiendas y jugadores. La biblioteca incluye objetos, armas, invocaciones, plantillas y tiendas. Importar una sesión reemplaza la actual.</small>
+  <b>Tableros preparados</b><small>Los que armaste sin sala. "Añadir a esta sala" suma sus escenas, objetos y demás a lo que ya tienes, sin tocar a los jugadores. Después cargas su tablero desde Escenas.</small><div id="projlive"></div>
   <b>Copias automáticas</b><small>Cada 3 minutos, si algo cambió, se guarda una copia en este navegador (las últimas 6). No incluyen las imágenes subidas: para eso, exporta la sesión.</small><button class="ghost" onclick="backupNow('Manual');renderPanel();toast('Copia guardada')">Guardar una copia ahora</button>${bk.map((b,i)=>`<div class="row" style="align-items:center;flex-wrap:nowrap"><small style="flex:1">${new Date(b.t).toLocaleTimeString()} · ${esc(b.label)}</small><button class="ghost" onclick="restoreBackup(${i})">Restaurar</button></div>`).reverse().join('')||'<small>Aún no hay copias.</small>'}</div>`;
 }
 function expSession(){dl('sesion-rol.json',{kind:'session',S})}
@@ -1598,7 +1604,10 @@ function undo(){
   Object.keys(S.players).forEach(k=>{if(S.tokens.some(t=>t.id==='pc_'+k))pushSheet(k)});
   addLog('↩ El DM deshizo la última acción');bcast();renderPanel();toast('Acción deshecha');
 }
-function persist(){try{localStorage.setItem('rol_state',JSON.stringify(S))}catch(e){try{localStorage.setItem('rol_state',JSON.stringify({...S,assets:{}}))}catch(_){}}}
+function persist(){
+  if(prep){projSaveSoon();return}
+  try{localStorage.setItem('rol_state',JSON.stringify(S))}catch(e){try{localStorage.setItem('rol_state',JSON.stringify({...S,assets:{}}))}catch(_){}}
+}
 let pT=null;function persistSoon(){clearTimeout(pT);pT=setTimeout(persist,600)}
 function pNotes(){
   return `<label style="display:grid;gap:6px"><b>Notas privadas</b><small>Solo las ves tú. Se guardan en este navegador y dentro de las sesiones exportadas.</small><textarea rows="10" oninput="S.notes=this.value;persistSoon()">${esc(S.notes||'')}</textarea></label>
@@ -2307,7 +2316,7 @@ function genDungeon(){
   if($('#dg_k').checked)rooms.slice(1).forEach(r=>{if(Math.random()<.45)S.props.push(mk('chest','Cofre',r.x+Math.floor(Math.random()*r.w),r.y+Math.floor(Math.random()*r.h),{gold:10+Math.floor(Math.random()*31)}))});
   if($('#dg_t').checked){const cor=[...fl].filter(k=>!inRoom.has(k));for(let i=0;i<Math.min(3,Math.floor(cor.length/8));i++){const [x,y]=rnd(cor).split(',').map(Number);S.props.push(mk('trap','Trampa de dardos',x,y,{hidden:true,dice:'1d6'}))}}
   const r0=rooms[0],cells=[];for(let j=0;j<r0.h;j++)for(let i=0;i<r0.w;i++)cells.push([r0.x+i,r0.y+j]);
-  keep.forEach((t,i)=>{const c=cells[i%cells.length];t.x=c[0];t.y=c[1]});
+  keep.forEach((t,i)=>{const c=cells[i%cells.length];t.x=c[0];t.y=c[1]});S.start={x:cells[0][0],y:cells[0][1]};
   S.fog=$('#dg_f').checked?{on:true,rev:[],r:3}:{on:false,rev:[],r:0};S.combat={on:false,round:1,cur:null};
   addLog('🗺 El DM genera una mazmorra nueva');bcast();renderPanel();toast('Mazmorra generada: '+rooms.length+' salas');
 }
@@ -2329,8 +2338,9 @@ function patrolToggle(id){const t=tok(id);if(!t)return;if(!(t.patrol||[]).length
 function routeClear(id){const t=tok(id);if(t){t.patrol=[];t.pOn=false;t.pi=0;bcast();renderPanel()}}
 function routeSvg(){
   if(!isDM)return '';
-  const z=cell(),T=S.tokens.filter(t=>(t.patrol||[]).length);if(!T.length)return '';
-  return `<svg width="${S.map.cols*z}" height="${S.map.rows*z}" style="position:absolute;inset:0;pointer-events:none">${T.map(t=>{const pts=t.patrol.map(w=>`${(w.x+.5)*z},${(w.y+.5)*z}`);return `<polyline points="${pts.concat(t.patrol.length>1?[pts[0]]:[]).join(' ')}" fill="none" stroke="${t.pOn?'#7fd35a':'#aaa'}" stroke-width="2" stroke-dasharray="6 5" opacity=".8"/>`+t.patrol.map((w,i)=>`<circle cx="${(w.x+.5)*z}" cy="${(w.y+.5)*z}" r="9" fill="#000" fill-opacity=".6" stroke="#fff"/><text x="${(w.x+.5)*z}" y="${(w.y+.5)*z+4}" fill="#fff" font-size="11" text-anchor="middle">${i+1}</text>`).join('')}).join('')}</svg>`;
+  const z=cell(),T=S.tokens.filter(t=>(t.patrol||[]).length),st=S.start;
+  if(!T.length&&!st)return '';
+  return `<svg width="${S.map.cols*z}" height="${S.map.rows*z}" style="position:absolute;inset:0;pointer-events:none">${st?`<rect x="${st.x*z}" y="${st.y*z}" width="${z}" height="${z}" fill="#7fd35a" fill-opacity=".25" stroke="#7fd35a" stroke-dasharray="5 4"/><text x="${(st.x+.5)*z}" y="${(st.y+.62)*z}" font-size="${Math.round(z*.5)}" text-anchor="middle">🚩</text>`:''}${T.map(t=>{const pts=t.patrol.map(w=>`${(w.x+.5)*z},${(w.y+.5)*z}`);return `<polyline points="${pts.concat(t.patrol.length>1?[pts[0]]:[]).join(' ')}" fill="none" stroke="${t.pOn?'#7fd35a':'#aaa'}" stroke-width="2" stroke-dasharray="6 5" opacity=".8"/>`+t.patrol.map((w,i)=>`<circle cx="${(w.x+.5)*z}" cy="${(w.y+.5)*z}" r="9" fill="#000" fill-opacity=".6" stroke="#fff"/><text x="${(w.x+.5)*z}" y="${(w.y+.5)*z+4}" fill="#fff" font-size="11" text-anchor="middle">${i+1}</text>`).join('')}).join('')}</svg>`;
 }
 function stepToward(t,tx,ty){
   const C=S.map.cols,R=S.map.rows,h=t.size/2,key=(x,y)=>x+','+y,prev=new Map(),q=[[t.x,t.y]];let head=0;
@@ -2352,7 +2362,7 @@ function stepToward(t,tx,ty){
   return cur;
 }
 function patrolTick(){
-  if(!isDM||!S||S.combat.on||S.paused)return;
+  if(!isDM||!S||prep||S.combat.on||S.paused)return;
   patrolAcc++;if(patrolAcc<Math.max(1,(S.rules&&S.rules.pt)||2))return;patrolAcc=0;
   let ch=false;
   S.tokens.forEach(t=>{
@@ -2433,7 +2443,7 @@ function mountPet(x,on){const e=mySheet.sum[x];if(!e)return;send({t:'mount',sid:
 
 /* ===================== COPIAS AUTOMÁTICAS ===================== */
 function backupNow(label){
-  if(!isDM||!S)return;
+  if(!isDM||!S||prep)return;
   const o={...S};delete o.assets;
   let arr=[];try{arr=JSON.parse(localStorage.getItem('rol_backups')||'[]')}catch(e){}
   arr.push({t:Date.now(),label:label||'Automática',d:JSON.stringify(o)});
@@ -2453,7 +2463,7 @@ setInterval(()=>{if(!isDM||!S)return;const cur=snapS();if(cur===lastBk)return;la
 
 /* ===================== INTERFAZ MÓVIL ===================== */
 const TI2={dice:'🎲',sheet:'📜',inv:'🎒',skills:'✨',sum:'🐺',shop:'🛒',craft:'🔨',tal:'⭐',bes:'📖',trade:'🤝',enemy:'👹',pl:'👥',npc:'💬',lib:'🛠',shopdm:'🛒',map:'🗺',notes:'📝',rules:'⚙'};
-const DMTOOLS=[['reveal','🔆','Revelar zona'],['cover','🌑','Ocultar zona'],['paint','🖌','Pintar terreno'],['wall','🧱','Muro'],['light','🔦','Luz'],['erase','⌫','Borrar muro o luz'],['route','🥾','Ruta de patrulla'],['door','🚪','Puerta'],['imgmove','🖼','Mover la imagen del mapa'],['calib','📐','Calibrar la cuadrícula']];
+const DMTOOLS=[['reveal','🔆','Revelar zona'],['cover','🌑','Ocultar zona'],['paint','🖌','Pintar terreno'],['wall','🧱','Muro'],['light','🔦','Luz'],['erase','⌫','Borrar muro o luz'],['route','🥾','Ruta de patrulla'],['door','🚪','Puerta'],['imgmove','🖼','Mover la imagen del mapa'],['calib','📐','Calibrar la cuadrícula'],['start','🚩','Punto de inicio de los jugadores']];
 let toolsOpen=false,moreOpen=false,sheet=1,selTarget=null,forcedTarget=null;
 try{const v=+localStorage.getItem('rol_sheet');if(v>=0&&v<=2&&localStorage.getItem('rol_sheet')!==null)sheet=v}catch(e){}
 const mainTabs=()=>isDM?['enemy','pl','map','dice']:['sheet','inv','skills','dice'];
@@ -2488,12 +2498,15 @@ function showModal(h){const m=$('#modal');if(!m)return;m.innerHTML=h;m.hidden=fa
 function closeModal(){const m=$('#modal');if(m)m.hidden=true}
 function copyLink(){const l=location.href.split('#')[0]+'#'+code;if(navigator.clipboard)navigator.clipboard.writeText(l).then(()=>toast('Enlace copiado'));else toast(l)}
 function openMenu(){
-  showModal(`<div class="box"><div class="row" style="justify-content:space-between;align-items:center"><b>Menú</b><button class="ghost" onclick="closeModal()" aria-label="Cerrar">✕</button></div><div>Sala <b>${esc(code)}</b>${isDM?' <button class="ghost" onclick="copyLink()">Copiar enlace</button>':' · '+esc(myName)}</div><div class="row" style="align-items:center"><small>Sonido</small><span id="snd"></span></div><div class="row" style="align-items:center"><small>Zoom del tablero</small><button class="ghost" onclick="zoomBy(-8)">−</button><button class="ghost" onclick="zoomBy(8)">+</button></div><button class="ghost" onclick="closeModal();showHelp()">❓ Cómo se juega</button><button class="x" onclick="if(confirm('¿Salir de la mesa?'))location.reload()">Salir de la mesa</button></div>`);
+  const top=prep
+    ?`<div><b>Preparando:</b> ${esc(projName)}</div><small>Modo preparación: no hay sala ni jugadores. Todo se guarda solo en este dispositivo y puedes usarlo sin conexión.</small><button onclick="goLive()">▶ Iniciar sala con este tablero</button><div class="row"><button class="ghost" onclick="renameBoard()">Renombrar</button><button class="ghost" onclick="expBoard()">Exportar archivo</button></div>`
+    :`<div>Sala <b>${esc(code)}</b>${isDM?' <button class="ghost" onclick="copyLink()">Copiar enlace</button>':' · '+esc(myName)}</div>${isDM?'<button class="ghost" onclick="saveAsBoard()">💾 Guardar este tablero como preparado</button>':''}`;
+  showModal(`<div class="box"><div class="row" style="justify-content:space-between;align-items:center"><b>Menú</b><button class="ghost" onclick="closeModal()" aria-label="Cerrar">✕</button></div>${top}<div class="row" style="align-items:center"><small>Sonido</small><span id="snd"></span></div><div class="row" style="align-items:center"><small>Zoom del tablero</small><button class="ghost" onclick="zoomBy(-8)">−</button><button class="ghost" onclick="zoomBy(8)">+</button></div><button class="ghost" onclick="closeModal();showHelp()">❓ Cómo se juega</button>${prep?'<button class="x" onclick="exitPrep()">Guardar y salir</button>':'<button class="x" onclick="if(confirm(\'¿Salir de la mesa?\'))location.reload()">Salir de la mesa</button>'}</div>`);
   renderSnd();
 }
 function showHelp(){
   const P=['<b>Moverte:</b> arrastra tu ficha. En combate solo en tu turno y hasta donde marcan las casillas verdes.','<b>Atacar:</b> toca a un enemigo para marcarlo y luego una acción de la barra de arriba (arma, puños o habilidad). Si no marcas a nadie, se usa el más cercano.','<b>Tu turno:</b> puedes moverte y atacar una vez. Termínalo con ⏭.','<b>Panel de abajo:</b> Ficha, Inventario, Habilidades y Dados. "Más" tiene tienda, intercambio, mascotas y más. Arrastra la barrita hacia arriba para agrandarlo, o toca la pestaña activa para esconderlo.','<b>Herramientas 🧰:</b> regla, áreas, marcas y dibujo sobre el mapa.','<b>Tu vida y maná</b> están arriba: tócalos para abrir tu ficha.'];
-  const D=['<b>Fichas:</b> arrástralas por el mapa. Los enemigos se crean en 👹 Enemigos.','<b>Combate:</b> arriba aparece "Iniciar combate". Con "Siguiente" avanzas los turnos.','<b>Jugadores 👥:</b> XP, oro, curaciones, descansos, pruebas de habilidad y reputación.','<b>Mapa 🗺:</b> imagen, niebla, muros, puertas, luces, terreno, escenas y mazmorras. Las herramientas están en 🧰.','<b>Más ☰:</b> PNJ, biblioteca para crear objetos, tiendas, notas y reglas de la casa.','<b>Deshacer:</b> en 🧰 hay un botón ↩ por si algo sale mal.'];
+  const D=['<b>Fichas:</b> arrástralas por el mapa. Los enemigos se crean en 👹 Enemigos.','<b>Combate:</b> arriba aparece "Iniciar combate". Con "Siguiente" avanzas los turnos.','<b>Jugadores 👥:</b> XP, oro, curaciones, descansos, pruebas de habilidad y reputación.','<b>Mapa 🗺:</b> imagen, niebla, muros, puertas, luces, terreno, escenas y mazmorras. Las herramientas están en 🧰.','<b>Más ☰:</b> PNJ, Crear (armas, armaduras, objetos, habilidades, invocaciones… cada una en su sección), tiendas, notas y reglas de la casa.','<b>Deshacer:</b> en 🧰 hay un botón ↩ por si algo sale mal.','<b>Preparar sin sala:</b> en el menú inicial puedes armar tableros, escenas, enemigos y objetos sin abrir una sala, y luego iniciarla con lo preparado.'];
   showModal(`<div class="box"><div class="row" style="justify-content:space-between;align-items:center"><b>❓ Cómo se juega${isDM?' (DM)':''}</b><button class="ghost" onclick="closeModal()" aria-label="Cerrar">✕</button></div><ul>${(isDM?D:P).map(x=>`<li>${x}</li>`).join('')}</ul><button onclick="closeModal()">Entendido</button></div>`);
 }
 function showFirstHelp(){try{if(!localStorage.getItem('rol_help')){localStorage.setItem('rol_help','1');setTimeout(showHelp,700)}}catch(e){}}
@@ -2546,6 +2559,189 @@ function chooseTarget(e,s,x,kind){
   showModal(`<div class="box"><b>${esc(e.n)}: elige el objetivo</b>${rows.map(({t,d})=>`<button class="ghost tgtrow" onclick="pickTarget('${s}',${x},'${t.id}')"><span>${esc(t.name)}</span><small>${Math.round(d)} casilla(s)${kind==='foe'&&d>rg?' · fuera de alcance':''}</small></button>`).join('')}${kind==='foe'?`<button class="ghost tgtrow" onclick="pickTarget('${s}',${x},'')"><span>Sin objetivo</span><small>decide el DM</small></button>`:''}<button class="x" onclick="closeModal()">Cancelar</button></div>`);
 }
 function pickTarget(s,x,tid){closeModal();run(s,x,tid)}
+
+/* ===================== CREAR: UNA SECCIÓN PARA CADA COSA ===================== */
+let libCat=null;
+const LC={
+  weapon:{ic:'⚔',n:'Armas',t:'Nueva arma',e:'Editar arma',h:'Espadas, arcos, bastones… Se llevan en las manos, pueden gastar munición y se mejoran con materiales.'},
+  armor:{ic:'🛡',n:'Armaduras y accesorios',t:'Nueva armadura o accesorio',e:'Editar armadura o accesorio',h:'Casco, pechera, guantes, botas, anillo y amuleto. Dan defensa y pasivas, buenas o malas.'},
+  item:{ic:'🎒',n:'Objetos',t:'Nuevo objeto',e:'Editar objeto',h:'Pociones, llaves, comida y cosas sueltas. Con dados, sirven para curar.'},
+  material:{ic:'🔩',n:'Materiales de mejora',t:'Nuevo material',e:'Editar material',h:'Se gastan para subir de nivel las armas y para fabricar.'},
+  skill:{ic:'✨',n:'Habilidades y hechizos',t:'Nueva habilidad o hechizo',e:'Editar habilidad o hechizo',h:'Ataques, áreas, curaciones, escudos y bendiciones. Gastan maná y se equipan (máximo 4).'},
+  summon:{ic:'🐺',n:'Invocaciones',t:'Nueva invocación',e:'Editar invocación',h:'Criaturas que el jugador invoca con maná, con sus propias estadísticas y habilidades.'},
+  pet:{ic:'🐴',n:'Mascotas y monturas',t:'Nueva mascota o montura',e:'Editar mascota o montura',h:'Compañeros permanentes que no gastan maná, conservan su vida y pueden montarse.'},
+  talent:{ic:'⭐',n:'Talentos',t:'Nuevo talento',e:'Editar talento',h:'Los jugadores eligen uno al subir de nivel. Dan pasivas.'},
+  curse:{ic:'☠',n:'Maldiciones',t:'Nueva maldición',e:'Editar maldición',h:'Efectos negativos que aplicas a un jugador con "Aplicar".'}
+};
+const LDEF=k=>({kind:k,mult:1,...(k==='weapon'?{hands:1}:{}),...(k==='pet'?{mp:0}:{})});
+function openCat(k){libCat=k;editId=null;draft=LDEF(k);renderPanel()}
+function backCat(){libCat=null;editId=null;draft=LDEF('weapon');renderPanel()}
+function libHub(){
+  return `<small>Elige qué quieres crear. Cada sección muestra solo lo necesario para ese tipo.</small><div class="catgrid">${Object.entries(LC).map(([k,c])=>`<button class="catcard" onclick="openCat('${k}')"><span>${c.ic}</span><b>${c.n}</b><small>${S.lib.filter(e=>e.kind===k).length} creados</small></button>`).join('')}</div><div class="card" style="display:grid;gap:6px"><b>Se crean en otras pestañas</b><div class="row"><button class="ghost" onclick="setTab('enemy')">👹 Enemigos</button><button class="ghost" onclick="setTab('npc')">💬 PNJ y aliados</button><button class="ghost" onclick="setTab('pl')">🏆 Logros</button><button class="ghost" onclick="setTab('shopdm')">🛒 Tiendas y recetas</button></div></div>`;
+}
+function libForm(cat,d){
+  const f=(id,l,v,t='text')=>`<label>${l}<input id="${id}" type="${t}" value="${esc(v??'')}"></label>`;
+  const dtSel=`<label>Tipo de daño<select id="cdt">${Object.entries(DT).map(([v,l])=>`<option value="${v}" ${(d.dt||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>`;
+  const stOpts=(cur)=>Object.entries(ST).reduce((h,[k,v])=>h+`<option value="${k}" ${cur===k?'selected':''}>${v.n}</option>`,'<option value="">Ninguno</option>');
+  const B={
+    name:w=>`<div class="row">${f('cn','Nombre',d.name)}${w?f('cw','Peso (obligatorio)',d.wt??1,'number'):''}</div>`,
+    desc:()=>`<label>Descripción<textarea id="cd" rows="2">${esc(d.desc||'')}</textarea></label>`,
+    note:()=>f('cx','Nota (opcional)',d.ex),
+    mana:l=>`<div class="row">${f('cmp',l,d.mp||0,'number')}</div>`,
+    dice:l=>`<div class="row">${f('cdice',l,d.dice)}${f('cb','Bono fijo',d.bonus||0,'number')}</div>`,
+    dt:()=>`<div class="row">${dtSel}</div>`,
+    scale:()=>`<div class="row"><label>Ataque escala con<select id="ca">${statOpts(d.atk)}</select></label><label>Daño escala con<select id="cdm">${statOpts(d.dmg)}</select></label><label>Multiplic.<select id="cm">${[0.5,1,1.5,2].map(v=>`<option ${+d.mult===v?'selected':''}>${v}</option>`).join('')}</select></label></div><small>El modificador de la estadística elegida se suma al ataque y al daño.</small>`,
+    range:def=>`${f('crg','Alcance en casillas',d.rng??'','number')}<small>En blanco: ${def}.</small>`,
+    area:()=>`<div class="row"><label>Área<select id="car">${[['','Sin área'],['circle','Círculo'],['cone','Cono'],['line','Línea']].map(([v,l])=>`<option value="${v}" ${((d.area||{}).shape||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>${f('cars','Tamaño del área',(d.area||{}).size||3,'number')}</div><small>Un hechizo con área afecta a todos los enemigos dentro de la forma.</small>`,
+    status:()=>`<div class="row"><label>Estado que aplica<select id="cst">${stOpts(d.stk)}</select></label>${f('csn','Acumulación por golpe',d.stn??20,'number')}</div>`,
+    support:()=>`<small>Apoyo: cura, protege o bendice a un aliado. Usa los dados, el bono y "daño escala con" como cantidad.</small><div class="row"><label>Tipo de apoyo<select id="csup">${[['','Ninguno (es un ataque)'],['heal','Curación'],['shield','Escudo'],['buff','Bendición'],['purify','Purificación (quita maldiciones y estados)']].map(([v,l])=>`<option value="${v}" ${(d.sup||'')===v?'selected':''}>${l}</option>`).join('')}</select></label><label>Bendición da<select id="cbk">${Object.entries(BK).map(([k,l])=>`<option value="${k}" ${d.bk===k?'selected':''}>${l}</option>`).join('')}</select></label></div><div class="row">${f('cbv','Valor de la bendición',d.bv??10,'number')}${f('cbt','Turnos',d.bt||3,'number')}</div>`,
+    hands:()=>`<div class="row"><label>Manos<select id="chn"><option value="1" ${(+d.hands||1)===1?'selected':''}>Una mano</option><option value="2" ${(+d.hands||1)===2?'selected':''}>Dos manos</option></select></label><label>Munición que gasta<select id="cam"><option value="">No gasta</option>${S.lib.filter(x=>['item','material'].includes(x.kind)).map(m=>`<option value="${m.id}" ${d.ammo===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label></div>`,
+    upg:()=>`<small>Mejora: el material que se gasta para subirla hasta +8. Cada mejora cuesta costo base × (nivel actual + 1).</small><div class="row"><label style="flex:2">Material de mejora<select id="cum"><option value="">Ninguno (no se puede mejorar)</option>${S.lib.filter(x=>x.kind==='material').map(m=>`<option value="${m.id}" ${d.um===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>${f('cuc','Costo base',d.uc||1,'number')}</div><div class="row">${f('cud','Daño por nivel',d.ud??1,'number')}${f('cua','Ataque por nivel',d.ua??0,'number')}</div>`,
+    armor:()=>`<div class="row"><label>Pieza<select id="csl">${SLOTS.map(([k,l])=>`<option value="${k}" ${d.slot===k?'selected':''}>${l}</option>`).join('')}</select></label>${f('cdef','Defensa',d.def||0,'number')}</div><label><input type="checkbox" id="ccur" ${d.cursed?'checked':''}> Maldito: no se puede quitar hasta purificarlo</label>`,
+    pas:()=>`<small>Pasivas (hasta 2). Usa valores negativos para crear desventajas.</small>${[0,1].map(i=>{const p=(d.pas||[])[i]||{};return `<div class="card" style="display:grid;gap:6px"><div class="row"><label style="flex:2">Pasiva ${i+1}<select id="cp${i}_k"><option value="">Ninguna</option>${Object.entries(PS).map(([k,l])=>`<option value="${k}" ${p.k===k?'selected':''}>${l}</option>`).join('')}</select></label>${f('cp'+i+'_v','Valor',p.v||0,'number')}</div><div class="row"><label>Objetivo (estadística o tipo de daño)<select id="cp${i}_x">${PX.map(x=>`<option value="${x}" ${(p.x||'')===x?'selected':''}>${x?(SN[x]||DT[x]):'Todos / no aplica'}</option>`).join('')}</select></label>${f('cp'+i+'_n','Nombre de la pasiva',p.n)}</div></div>`}).join('')}`,
+    req:()=>`<small>Requisitos: mínimo de cada estadística para usarlo (0 = sin requisito).</small><div class="reqs">${STATS.map(k=>`<label>${SN[k]}<input id="cr_${k}" type="number" min="0" value="${(d.req||{})[k]||0}"></label>`).join('')}</div>`,
+    summon:pet=>`<label>Imagen<input type="file" accept="image/*" onchange="libImg(this)"></label>${d.simg?'<small>Imagen cargada</small>':''}${pet?f('cms','Velocidad extra al montarla (0 = no se monta)',d.mspd||0,'number'):''}<div class="row">${f('csh','PV',d.shp||20,'number')}${f('csv','Velocidad',d.sspd||25,'number')}<label>Tamaño<select id="css">${[1,2,3].map(v=>`<option value="${v}" ${(d.ssz||1)===v?'selected':''}>${['','Mediano','Grande','Enorme'][v]}</option>`).join('')}</select></label><label>Color<input id="csc" type="color" value="${d.scol||'#6a5acd'}" style="height:34px;padding:2px"></label></div><small>Estadísticas propias y resistencias</small><div class="reqs">${STATS.map(k=>`<label>${SN[k]}<input id="ss_${k}" type="number" min="0" value="${(d.sst||{})[k]??10}"></label>`).join('')}</div><div class="rs">${DK.map(x=>resSel('csr_'+x,x,(d.sres||{})[x]||'','')).join('')}</div>${[0,1,2].map(i=>{const a=(d.abs||[])[i]||{};return `<details ${i===0?'open':''}><summary>Habilidad ${i+1}${a.n?': '+esc(a.n):''}</summary><div style="display:grid;gap:6px">${f('ab'+i+'_n','Nombre',a.n)}<div class="row">${f('ab'+i+'_d','Dados (1d6)',a.dice)}${f('ab'+i+'_b','Bono',a.bonus||0,'number')}${f('ab'+i+'_m','Maná',a.mp||0,'number')}${f('ab'+i+'_r','Alcance',a.rng??1,'number')}</div><div class="row"><label>Tipo de daño<select id="ab${i}_t">${Object.entries(DT).map(([v,l])=>`<option value="${v}" ${(a.dt||'')===v?'selected':''}>${l}</option>`).join('')}</select></label><label>Ataque con<select id="ab${i}_a">${statOpts(a.atk)}</select></label><label>Daño con<select id="ab${i}_g">${statOpts(a.dmg)}</select></label></div><div class="row"><label>Estado<select id="ab${i}_s">${stOpts(a.stk)}</select></label>${f('ab'+i+'_u','Acumulación',a.stn??20,'number')}<label>Mult.<select id="ab${i}_x">${[0.5,1,1.5,2].map(v=>`<option ${+(a.mult||1)===v?'selected':''}>${v}</option>`).join('')}</select></label></div></div></details>`}).join('')}`
+  };
+  const L={
+    weapon:[B.name(true),B.desc(),B.note(),B.hands(),B.dice('Dados de daño (ej. 1d8)'),B.dt(),B.scale(),B.range(1),B.status(),B.upg(),B.req()],
+    armor:[B.name(true),B.desc(),B.armor(),B.pas(),B.req()],
+    item:[B.name(true),B.desc(),B.note(),B.dice('Efecto con dados, por ejemplo curar (ej. 2d4)')],
+    material:[B.name(true),B.desc()],
+    skill:[B.name(false),B.desc(),B.note(),B.mana('Coste de maná'),B.dice('Dados (ej. 1d8)'),B.dt(),B.scale(),B.range(6),B.area(),B.status(),B.support(),B.req()],
+    summon:[B.name(false),B.desc(),B.mana('Coste de maná para invocarla'),B.summon(false),B.req()],
+    pet:[B.name(false),B.desc(),B.mana('Coste de maná para llamarla (0 = gratis)'),B.summon(true),B.req()],
+    talent:[B.name(false),B.desc(),B.pas(),B.req()],
+    curse:[B.name(false),B.desc(),B.pas()]
+  };
+  return L[cat].join('\n  ');
+}
+function libCatView(cat){
+  const c=LC[cat],d=draft,ps=Object.entries(S.players),list=S.lib.filter(e=>e.kind===cat);
+  const give=e=>cat==='talent'?'<small>Disponible para todos los jugadores</small>':`<div class="row" style="margin-top:6px"><select id="g_${e.id}" style="flex:2">${ps.map(([k,p])=>`<option value="${k}">${esc(p.name)}</option>`).join('')}<option value="*">Todos</option></select><button onclick="giveLib('${e.id}')">${cat==='curse'?'Aplicar':'Dar'}</button><button class="ghost" onclick="editLib('${e.id}')">Editar</button><button class="x" onclick="delLib('${e.id}')">✕</button></div>`;
+  return `<div class="row" style="align-items:center"><button class="ghost" onclick="backCat()">← Crear</button><b>${c.ic} ${c.n}</b></div><small>${c.h}</small>
+  <div class="card" style="display:grid;gap:8px"><b>${editId?c.e:c.t}</b>
+  ${libForm(cat,d)}
+  <div class="row"><button onclick="saveLib()">${editId?'Guardar cambios':'Crear'}</button>${editId?'<button class="ghost" onclick="editLib(null)">Cancelar</button>':''}</div></div>
+  <b>${c.n} creadas (${list.length})</b>
+  ${list.map(e=>`<div class="card"><b>${esc(e.name)}</b>${e.desc?'<br><small>'+esc(e.desc)+'</small>':''}${libFx(e)?'<br><small>'+esc(libFx(e))+'</small>':''}${give(e)}</div>`).join('')||'<small>Todavía no hay nada aquí.</small>'}`;
+}
+
+/* ===================== PREPARAR TABLEROS SIN SALA ===================== */
+let prep=false,projId=null,projName='';
+function lsProj(){try{return JSON.parse(localStorage.getItem('rol_projects')||'[]')}catch(e){return[]}}
+function lsSave(a){localStorage.setItem('rol_projects',JSON.stringify(a))}
+function idb(mode,fn){
+  return new Promise((res,rej)=>{
+    if(typeof indexedDB==='undefined'){rej(new Error('sin IndexedDB'));return}
+    const r=indexedDB.open('rolmesa',1);
+    r.onupgradeneeded=()=>r.result.createObjectStore('proj',{keyPath:'id'});
+    r.onerror=()=>rej(r.error);
+    r.onsuccess=()=>{
+      const db=r.result,t=db.transaction('proj',mode),rq=fn(t.objectStore('proj'));
+      t.oncomplete=()=>{db.close();res(rq&&rq.result)};
+      t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);
+    };
+  });
+}
+const projAll=()=>idb('readonly',st=>st.getAll()).catch(()=>lsProj());
+const projGet=id=>idb('readonly',st=>st.get(id)).catch(()=>lsProj().find(x=>x.id===id));
+const projPut=o=>idb('readwrite',st=>st.put(o)).catch(()=>{const a=lsProj().filter(x=>x.id!==o.id);a.push(o);lsSave(a)});
+const projDel=id=>idb('readwrite',st=>st.delete(id)).catch(()=>{lsSave(lsProj().filter(x=>x.id!==id))});
+function saveProject(){
+  if(!prep||!projId)return Promise.resolve();
+  return Promise.resolve(projPut({id:projId,name:projName,t:Date.now(),d:JSON.stringify(S)})).catch(()=>toast('No se pudo guardar el tablero (¿falta espacio?)'));
+}
+let psT=null;
+function projSaveSoon(){clearTimeout(psT);psT=setTimeout(saveProject,800)}
+if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('pagehide',()=>{if(prep)saveProject()});
+if(typeof document!=='undefined'&&document.addEventListener)document.addEventListener('visibilitychange',()=>{if(document.hidden&&prep)saveProject()});
+const prepNote=t=>prep?`<div class="card"><small>🛠 Modo preparación. ${t}</small></div>`:'';
+function spawn(sz){
+  const q=S.start;if(!q)return free(sz);
+  return S.tokens.some(t=>t.x===q.x&&t.y===q.y)?near({x:q.x,y:q.y,size:1},sz):{x:q.x,y:q.y};
+}
+function startPrep(){
+  isDM=true;myName='DM';prep=true;conns=[];code='';undoStack=[];undoLast=null;
+  enterApp();bcast();toast('Modo preparación: no hace falta abrir una sala');
+}
+function newBoard(){
+  const n=prompt('¿Cómo se llama este tablero o aventura?','Mi aventura');
+  if(n===null)return;
+  projName=n.trim()||'Mi aventura';projId='pj'+Date.now()+Math.floor(Math.random()*1000);
+  S=newState();S.map.bg='#2d3f35';startPrep();
+}
+function openBoard(id){
+  projGet(id).then(o=>{
+    if(!o)return;
+    projId=o.id;projName=o.name;S=Object.assign(newState(),JSON.parse(o.d));startPrep();
+  });
+}
+function hostBoard(id){
+  projGet(id).then(o=>{
+    if(!o)return;
+    S=Object.assign(newState(),JSON.parse(o.d));
+    S.players={};S.tokens=S.tokens.filter(t=>!['pc','summon','pet'].includes(t.type));S.combat={on:false,round:1,cur:null};
+    isDM=true;myName='DM';prep=false;conns=[];
+    code=Math.random().toString(36).slice(2,7).toUpperCase();try{localStorage.setItem('rol_code',code)}catch(e){}
+    lobbyMsg('Abriendo la sala…');openHost(0);
+  });
+}
+function goLive(){
+  if(!prep)return;
+  if(!confirm('Se abrirá una sala en línea con este tablero. Necesitas conexión a internet. ¿Continuar?'))return;
+  saveProject();
+  prep=false;conns=[];
+  code=Math.random().toString(36).slice(2,7).toUpperCase();try{localStorage.setItem('rol_code',code)}catch(e){}
+  closeModal();setStatus('Abriendo la sala…');openHost(0);
+}
+function exitPrep(){saveProject().then(()=>location.reload())}
+function renameBoard(){const n=prompt('Nuevo nombre',projName);if(n&&n.trim()){projName=n.trim();saveProject();setStatus('Preparando: '+projName+' (sin sala)');closeModal()}}
+function expBoard(){dl((projName||'tablero')+'.json',{kind:'board',name:projName,S})}
+function expBoardById(id){projGet(id).then(o=>{if(o)dl(o.name+'.json',{kind:'board',name:o.name,S:JSON.parse(o.d)})})}
+function delBoard(id){if(!confirm('¿Borrar este tablero preparado?'))return;Promise.resolve(projDel(id)).then(renderProjects)}
+function impBoardFile(el){
+  readJson(el,o=>{
+    if(!o||!o.S||!['board','session'].includes(o.kind))return toast('Archivo no reconocido');
+    const id='pj'+Date.now()+Math.floor(Math.random()*1000);
+    Promise.resolve(projPut({id,name:o.name||'Tablero importado',t:Date.now(),d:JSON.stringify(o.S)})).then(()=>{renderProjects();toast('Tablero importado')});
+  });
+}
+function renderProjects(){
+  const el=$('#projlist');if(!el)return;
+  projAll().then(L=>{
+    L=(L||[]).slice().sort((a,b)=>b.t-a.t);
+    el.innerHTML=L.map(o=>`<div class="card" style="display:grid;gap:6px"><div><b>${esc(o.name)}</b> <small>${new Date(o.t).toLocaleDateString()} · ${Math.round(o.d.length/1024)} KB</small></div><div class="row"><button onclick="openBoard('${o.id}')">Abrir</button><button class="ghost" onclick="hostBoard('${o.id}')">▶ Sala</button><button class="ghost" onclick="expBoardById('${o.id}')">Exportar</button><button class="x" onclick="delBoard('${o.id}')">Borrar</button></div></div>`).join('')||'<small>Aún no tienes tableros preparados.</small>';
+  }).catch(()=>{el.innerHTML='<small>No se pudieron leer los tableros guardados.</small>'});
+}
+function saveAsBoard(){
+  const n=prompt('Nombre para este tablero preparado','Tablero de la sesión');if(n===null)return;
+  const o={...S,players:{},log:[],hits:[],chron:[],cstats:null,report:null,check:null,combat:{on:false,round:1,cur:null},kicked:{},paused:false,stash:{gold:0,items:[]},stats:{dmg:{},kills:{},xp:{},gold:{}}};
+  o.tokens=S.tokens.filter(t=>!['pc','summon','pet'].includes(t.type));
+  Promise.resolve(projPut({id:'pj'+Date.now()+Math.floor(Math.random()*1000),name:n.trim()||'Tablero de la sesión',t:Date.now(),d:JSON.stringify(o)})).then(()=>{toast('Tablero guardado: lo verás en el menú inicial');closeModal()});
+}
+function boardScene(P,name){
+  const sc={id:'sc'+Date.now()+Math.floor(Math.random()*1000),name};
+  sc.map=clone(P.map);sc.fog=clone(P.fog||{on:false,rev:[],r:0});sc.marks=[];sc.terrain=clone(P.terrain||{});sc.walls=clone(P.walls||[]);sc.lights=clone(P.lights||[]);sc.floor=clone(P.floor||[]);sc.props=clone(P.props||[]);sc.start=P.start?clone(P.start):null;
+  sc.tokens=clone((P.tokens||[]).filter(t=>!['pc','summon','ally','pet'].includes(t.type)));
+  return sc;
+}
+function fillProjLive(){
+  const el=$('#projlive');if(!el)return;
+  projAll().then(L=>{el.innerHTML=(L||[]).map(o=>`<div class="row" style="align-items:center;flex-wrap:nowrap"><small style="flex:1">${esc(o.name)}</small><button class="ghost" onclick="addBoard('${o.id}')">Añadir a esta sala</button></div>`).join('')||'<small>No tienes tableros preparados.</small>'}).catch(()=>{});
+}
+function addBoard(id){
+  projGet(id).then(o=>{
+    if(!o)return;
+    const P=JSON.parse(o.d),add=(A,B)=>(B||[]).forEach(x=>{if(!A.some(y=>y.id===x.id))A.push(x)});
+    add(S.lib,P.lib);add(S.tpls,P.tpls);add(S.shops,P.shops);add(S.recipes,P.recipes);add(S.factions,P.factions);add(S.achs,P.achs);add(S.tables,P.tables);
+    add(S.scenes,P.scenes);
+    S.scenes.push(boardScene(P,o.name));
+    S.assets=Object.assign(S.assets||{},P.assets||{});
+    conns.forEach(c=>{if(c.open)c.send({t:'assets',a:P.assets||{}})});
+    bcast();renderPanel();toast('Añadido. Cárgalo desde "Escenas": '+o.name);
+  });
+}
+renderProjects();
 </script>
 </body>
 </html>
